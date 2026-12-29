@@ -1,0 +1,57 @@
+package nl.bitvavotradingpro.paper;
+
+import java.util.*;
+
+/** On-device, bounded online learning from fully closed paper positions only.
+ * Never changes the candidate filter, leverage, risk, sizing or exit rules.
+ */
+public final class TradeLearner {
+    public static final int CAPACITY=600, MIN_GROUP=20;
+    public boolean adaptive=true;
+    public final List<Outcome> outcomes=new ArrayList<>();
+    public static final class Outcome {
+        public final long closed;
+        public final String market, strategy, reason;
+        public final boolean shortSide;
+        public final int leverage;
+        public final double momentum, cost, pnl;
+        public Outcome(long closed,String market,String strategy,String reason,boolean shortSide,int leverage,double momentum,double cost,double pnl){
+            if(closed<=0||market==null||!market.endsWith("-EUR")||strategy==null||strategy.isEmpty()||reason==null||
+                !Engine.validLeverage(leverage)||shortSide&&leverage==1||!Double.isFinite(momentum)||momentum<0||
+                !Engine.finitePositive(cost)||!Double.isFinite(pnl))throw new IllegalArgumentException("Invalid outcome");
+            this.closed=closed;this.market=market;this.strategy=strategy;this.reason=reason;
+            this.shortSide=shortSide;this.leverage=leverage;this.momentum=momentum;this.cost=cost;this.pnl=pnl;
+        }
+    }
+    public static String strategy(TradingSettings s){
+        return s.maxPositions+"|"+s.riskPct+"|"+s.dayLossPct+"|"+s.totalPct+"|"+s.coinPct+"|"+
+            s.momentumPct+"|"+s.minimumVolume+"|"+s.spreadPct+"|"+s.cooldownMinutes;
+    }
+    public void add(Outcome x){outcomes.add(x);while(outcomes.size()>CAPACITY)outcomes.remove(0);}
+    static int band(double m){return m<.01?0:m<.02?1:2;}
+    public static final class Stats {
+        public int count,wins;
+        public double pnl, clipped;
+        void add(Outcome x){count++;if(x.pnl>0)wins++;pnl+=x.pnl;clipped+=Math.max(-.15,Math.min(.15,x.pnl/x.cost));}
+        // Prior of 20 neutral trades reduces influence of small samples. No risk escalation.
+        double shrunk(){return count<MIN_GROUP?0:clipped/(count+20d);}
+        public boolean ready(){return count>=MIN_GROUP;}
+    }
+    public Stats overall(){Stats s=new Stats();for(Outcome x:outcomes)s.add(x);return s;}
+    public Stats coin(String market,boolean shortSide,int leverage,String strategy){
+        Stats s=new Stats();
+        for(Outcome x:outcomes)if(x.shortSide==shortSide&&x.leverage==leverage&&x.strategy.equals(strategy)&&x.market.equals(market))s.add(x);
+        return s;
+    }
+    public Stats signal(double momentum,boolean shortSide,int leverage,String strategy){
+        Stats s=new Stats();
+        for(Outcome x:outcomes)if(x.shortSide==shortSide&&x.leverage==leverage&&x.strategy.equals(strategy)&&band(x.momentum)==band(momentum))s.add(x);
+        return s;
+    }
+    public double multiplier(String market,double momentum,boolean shortSide,int leverage,String strategy){
+        if(!adaptive)return 1;
+        Stats a=coin(market,shortSide,leverage,strategy), b=signal(momentum,shortSide,leverage,strategy);
+        double value=1+2*a.shrunk()+2*b.shrunk();
+        return Math.max(.80,Math.min(1.20,value));
+    }
+}
