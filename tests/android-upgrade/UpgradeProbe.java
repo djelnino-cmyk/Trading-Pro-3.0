@@ -44,9 +44,10 @@ public final class UpgradeProbe extends Instrumentation {
         Context c=getTargetContext();
         require(Build.HARDWARE.contains("ranchu")||Build.HARDWARE.contains("goldfish"),"Requires emulator");
         String v=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;
-        require(expected.equals(v),"Wrong app version");
+        boolean base="0.17".equals(expected);
+        require((base ? "0.17-net-profit-candidate" : "0.18").equals(v),"Wrong app version");
         require(!LiveService.running&&!BotService.running,"Unexpected active service");
-        if ("0.17".equals(v)) {
+        if (base) {
             require(LiveStore.load(c)==null && Store.prefs(c).getAll().isEmpty(),"Requires clean install");
             LiveCore.State seed=new LiveCore.State("offline-emulator",value(500),value(50));
             seed.cash=value(457);
@@ -60,7 +61,7 @@ public final class UpgradeProbe extends Instrumentation {
             LiveStore.save(c,seed);
             require(Store.saveLiveDraft(c,TradingSettings.livePreset(0)),"Settings write");
         } else {
-            require("0.18".equals(v),"Unexpected version");
+            require("0.18".equals(expected),"Unexpected version");
         }
         LiveCore.State s=LiveStore.load(c);
         require(s!=null&&"offline-emulator".equals(s.account)&&s.halted&&s.pending==null,"Journal safety");
