@@ -23,9 +23,23 @@ final class LiveStore {
             p.exit=a.getString("exit");p.trailDistance=a.has("trailDistance")?a.getDouble("trailDistance"):0;
             if(!Double.isFinite(p.trailDistance)||(p.trailDistance!=0&&(p.trailDistance<.02||p.trailDistance>.04)))throw new JSONException("Invalid trailing distance");
             p.dust=a.optBoolean("dust",false);
+            p.learningStrategy=a.optString("learningStrategy","");
+            if(!p.learningStrategy.isEmpty()){
+                p.learningMomentum=a.getDouble("learningMomentum");p.learningCost=d(a,"learningCost");p.learningPnl=d(a,"learningPnl");
+                if(!Double.isFinite(p.learningMomentum)||p.learningMomentum<0||!LiveCore.pos(p.learningCost)||!Double.isFinite(p.learningCost.doubleValue())||!Double.isFinite(p.learningPnl.doubleValue()))throw new JSONException("Invalid learning position");
+            }
         }
         JSONObject pending=j.optJSONObject("pending");if(pending!=null)s.pending=new LiveCore.Order(pending.getString("id"),pending.getString("market"),
             pending.getBoolean("buy"),d(pending,"qty"),d(pending,"price"),pending.getDouble("distance"),pending.getString("reason"),pending.getLong("created"),pending.optBoolean("dynamic",false));
+        if(s.pending!=null&&pending.has("learningStrategy")){
+            s.pending.learningStrategy=pending.getString("learningStrategy");s.pending.learningMomentum=pending.getDouble("learningMomentum");
+            if(!Double.isFinite(s.pending.learningMomentum)||s.pending.learningMomentum<0)throw new JSONException("Invalid learning order");
+        }
+        JSONArray learned=j.optJSONArray("liveLearning");
+        if(learned!=null)for(int i=0;i<learned.length();i++){
+            JSONObject a=learned.getJSONObject(i);
+            s.learner.add(new TradeLearner.Outcome(a.getLong("closed"),a.getString("market"),a.getString("strategy"),a.getString("reason"),false,1,a.getDouble("momentum"),a.getDouble("cost"),a.getDouble("pnl")));
+        }
         JSONObject cd=j.getJSONObject("cooldowns");java.util.Iterator<String> keys=cd.keys();while(keys.hasNext()){String k=keys.next();s.cooldowns.put(k,cd.getLong(k));}
         JSONArray events=j.getJSONArray("events");for(int i=0;i<events.length();i++)s.events.add(events.getString(i));
         return s;
@@ -36,12 +50,15 @@ final class LiveStore {
             .put("status",s.status).put("halted",s.halted).put("blocked",s.blocked).put("lastUpdate",s.lastUpdate);
         JSONArray ps=new JSONArray();for(LiveCore.Position p:s.positions.values())ps.put(new JSONObject().put("market",p.market).put("qty",p.qty.toPlainString())
             .put("cost",p.cost.toPlainString()).put("entry",p.entry.toPlainString()).put("stop",p.stop.toPlainString()).put("target",p.target.toPlainString())
-            .put("high",p.high.toPlainString()).put("last",p.last.toPlainString()).put("exit",p.exit).put("trailDistance",p.trailDistance).put("dust",p.dust));
+            .put("high",p.high.toPlainString()).put("last",p.last.toPlainString()).put("exit",p.exit).put("trailDistance",p.trailDistance).put("dust",p.dust).put("learningStrategy",p.learningStrategy).put("learningMomentum",p.learningMomentum).put("learningCost",p.learningCost.toPlainString()).put("learningPnl",p.learningPnl.toPlainString()));
         j.put("positions",ps);
         JSONObject cd=new JSONObject();for(String k:s.cooldowns.keySet())cd.put(k,s.cooldowns.get(k));j.put("cooldowns",cd);
         JSONArray ev=new JSONArray();for(String event:s.events)ev.put(event);j.put("events",ev);
         if(s.pending!=null){LiveCore.Order o=s.pending;j.put("pending",new JSONObject().put("id",o.id).put("market",o.market).put("buy",o.buy)
-            .put("qty",o.qty.toPlainString()).put("price",o.price.toPlainString()).put("distance",o.distance).put("reason",o.reason).put("created",o.created).put("dynamic",o.dynamic));}
+            .put("qty",o.qty.toPlainString()).put("price",o.price.toPlainString()).put("distance",o.distance).put("reason",o.reason).put("created",o.created).put("dynamic",o.dynamic).put("learningStrategy",o.learningStrategy).put("learningMomentum",o.learningMomentum));}
+        JSONArray learned=new JSONArray();
+        for(TradeLearner.Outcome o:s.learner.outcomes)learned.put(new JSONObject().put("closed",o.closed).put("market",o.market).put("strategy",o.strategy).put("reason",o.reason).put("momentum",o.momentum).put("cost",o.cost).put("pnl",o.pnl));
+        j.put("liveLearning",learned);
         if(!prefs(c).edit().putString("state",j.toString()).commit())throw new IllegalStateException("Live journal save failed");
     }
 }

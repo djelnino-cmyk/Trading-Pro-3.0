@@ -104,6 +104,8 @@ PASS terminal partial buy records actual executed quantity only
 PASS ledger accounts for actual fee and partial size
 PASS exit still works with new entries paused and cannot oversell
 PASS confirmed exit records net realized result
+PASS live learner records only actual confirmed full exit
+PASS one live trade cannot change ranking
 PASS ambiguous POST latches block and keeps client ID
 PASS lookup failure never replays POST
 PASS restart reconciles original intent exactly once and stays blocked
@@ -112,7 +114,7 @@ PASS new orders require explicit arm
 PASS journal failure prevents real order
 PASS stale quotes cannot trade
 PASS HMAC request signing matches reference vector
-ALL 17 LIVE CORE CHECKS PASSED
+ALL 19 LIVE CORE CHECKS PASSED
 PASS increase sets explicit allocation and maximum order
 PASS additional cash is not misclassified as profit
 PASS day-start baseline adjusts exactly with allocation
@@ -163,14 +165,15 @@ PASS trailing stop never falls
 PASS reversal triggers protected exit
 PASS hard stop takes priority
 PASS weak momentum exits at target
-PASS maximum target cannot extend beyond 15%
+PASS strong winner may run beyond old 15% target
+PASS maximum target cannot extend beyond 20%
 PASS three fresh rising quotes permit extension
 PASS stale samples cannot extend
 PASS dust distinguished from sellable positions
 PASS dust retained, other exit proceeds
 PASS display rounds price without changing underlying value
 PASS historical EUR display rounded
-ALL 16 LIVE STRATEGY CHECKS PASSED
+ALL 17 LIVE STRATEGY CHECKS PASSED
 PASS existing presets unchanged
 PASS paper still capped at 80%
 PASS live cap cannot exceed 100%

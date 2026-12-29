@@ -175,6 +175,7 @@ public final class LiveActivity extends Activity {
                 +"\nRuimte voor aankopen* (vóór order- en risicolimieten): "+(usable?euro.format(capital.spendable):"onbekend")
                 +"\n*Geen kooptoestemming; overige veiligheidscontroles blijven gelden."
                 +(s.pending==null?"":"\nOrder in afwikkeling: "+s.pending.market+(s.pending.buy?" · max. koopreservering (incl. buffer) "+euro.format(capital.pendingBuy):" · verkoop") )
+                +"\nLeermodel: "+s.learner.outcomes.size()+" volledig gesloten liveposities (min. 20 per vergelijkbare groep)"
                 +"\nBotwaarde (laatste markering): "+euro.format(s.equity())+(s.blocked?"\nGEBLOKKEERD • controle nodig":""));
             String key=s.lastUpdate+":"+s.cash+":"+s.realized+":"+(s.pending==null?"":s.pending.id)+":"+s.events.hashCode()+":"+s.positions.size();
             if(!key.equals(listingsKey)){listingsKey=key;positions.removeAllViews();events.removeAllViews();

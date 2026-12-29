@@ -53,6 +53,7 @@ final class LiveCore {
     }
     static final class Order {
         final String id,market,reason;final boolean buy;final BigDecimal qty,price;final double distance;final boolean dynamic;
+        double learningMomentum; String learningStrategy="";
         final long created;
         Order(String id,String market,boolean buy,BigDecimal qty,BigDecimal price,double distance,String reason,long created){
             this(id,market,buy,qty,price,distance,reason,created,false);
@@ -78,6 +79,7 @@ final class LiveCore {
     interface Journal {void save(State state)throws Exception;}
     static final class Position {
         final String market;BigDecimal qty,cost,entry,stop,target,high,last;String exit="";double trailDistance;boolean dust;
+        String learningStrategy=""; double learningMomentum; BigDecimal learningCost=ZERO, learningPnl=ZERO;
         Position(String market,BigDecimal qty,BigDecimal cost,BigDecimal entry,BigDecimal stop,BigDecimal target,BigDecimal high,BigDecimal last){
             this.market=market;this.qty=qty;this.cost=cost;this.entry=entry;this.stop=stop;this.target=target;this.high=high;this.last=last;
         }
@@ -86,6 +88,7 @@ final class LiveCore {
         final String account; final BigDecimal budget,maxOrder;BigDecimal cash,dayStart,realized=ZERO;
         String day="",status="Live gepauzeerd";boolean halted=false,blocked=false;
         long lastUpdate;
+        final TradeLearner learner=new TradeLearner();
         Order pending;final Map<String,Position> positions=new LinkedHashMap<>();
         final Map<String,Long> cooldowns=new HashMap<>();
         final List<String> events=new ArrayList<>();
@@ -101,7 +104,7 @@ final class LiveCore {
             if(newCash.signum()<0||newDayStart.signum()<=0||availableEUR==null||availableEUR.compareTo(cash.max(newCash))<0)throw new IllegalArgumentException("Insufficient available EUR or invalid allocation");
             State next=new State(account,newBudget,newMaximum);
             next.cash=newCash;next.dayStart=newDayStart;next.realized=realized;next.day=day;next.halted=halted;next.blocked=blocked;next.lastUpdate=lastUpdate;
-            next.cooldowns.putAll(cooldowns);next.events.addAll(events);
+            next.cooldowns.putAll(cooldowns);next.events.addAll(events);next.learner.outcomes.addAll(learner.outcomes);
             next.status="Budget gewijzigd • service uit";
             next.event("BUDGETWIJZIGING (geen trade) • "+budget.toPlainString()+" → "+newBudget.toPlainString()+" EUR • max. order "+newMaximum.toPlainString()+" EUR");
             return next;
@@ -188,7 +191,9 @@ final class LiveCore {
             state.cash=state.cash.subtract(cost);
             state.positions.put(o.market,new Position(o.market,qty,cost,entry,entry.multiply(d(1-o.distance)),
                 entry.multiply(d(1+(o.dynamic?Math.max(.05,2.5*o.distance):2*o.distance))),entry,entry));
-            if(o.dynamic)state.positions.get(o.market).trailDistance=Math.max(.02,Math.min(.04,o.distance));
+            Position bought=state.positions.get(o.market);
+            if(o.dynamic)bought.trailDistance=Math.max(.02,Math.min(.04,o.distance));
+            if(!o.learningStrategy.isEmpty()){bought.learningStrategy=o.learningStrategy;bought.learningMomentum=o.learningMomentum;bought.learningCost=cost;}
             if(state.cash.signum()<0||cost.compareTo(state.maxOrder)>0)state.blocked=true;
             state.event("KOOP "+o.market+" • "+cost.toPlainString()+" EUR • bevestigd");
         }else{
@@ -198,7 +203,14 @@ final class LiveCore {
             BigDecimal cost=p.cost.multiply(qty).divide(p.qty,MC);
             state.cash=state.cash.add(returned);state.realized=state.realized.add(returned.subtract(cost));
             p.qty=p.qty.subtract(qty);p.cost=p.cost.subtract(cost);
-            if(p.qty.signum()==0){state.positions.remove(o.market);state.cooldowns.put(o.market,now+settings.cooldownMillis());}
+            if(!p.learningStrategy.isEmpty())p.learningPnl=p.learningPnl.add(returned.subtract(cost));
+            if(p.qty.signum()==0){
+                if(!p.learningStrategy.isEmpty()&&pos(p.learningCost)){
+                    // Only confirmed, fully closed bot-owned positions; partial exits are aggregated.
+                    state.learner.add(new TradeLearner.Outcome(now,p.market,p.learningStrategy,o.reason,false,1,p.learningMomentum,p.learningCost.doubleValue(),p.learningPnl.doubleValue()));
+                }
+                state.positions.remove(o.market);state.cooldowns.put(o.market,now+settings.cooldownMillis());
+            }
             else {p.exit=o.reason;p.dust=false;}
             state.event("VERKOOP "+o.market+" • "+returned.toPlainString()+" EUR • resultaat "+returned.subtract(cost).setScale(2,RoundingMode.HALF_UP));
         }
@@ -235,9 +247,9 @@ final class LiveCore {
         }
         if(p.last.compareTo(p.stop)<=0){p.exit=p.stop.compareTo(p.entry)>0?"Trailing stop":"Stop-loss";return;}
         if(p.last.compareTo(p.target)>=0){
-            BigDecimal cap=p.entry.multiply(d(1.15));
+            BigDecimal cap=p.entry.multiply(d(1.20));
             if(strong&&p.last.compareTo(cap)<0&&p.target.compareTo(cap)<0){
-                p.target=p.target.max(p.last).add(p.entry.multiply(d(.025))).min(cap);
+                p.target=p.target.max(p.last).add(p.entry.multiply(d(.04))).min(cap);
             }else p.exit="Take profit";
         }
     }
@@ -298,7 +310,8 @@ final class LiveCore {
         // Keep independently sampled live signal history, never import paper positions or fake P&L.
         resumeReady=all&&!state.halted&&!exitWaiting;
         if(exitWaiting){note("Uitstap wacht op markt/diepte • geen nieuwe aankopen");return;}
-        Engine.Quote best=null;double bestMomentum=0,bestDistance=0;
+        Engine.Quote best=null;double bestMomentum=0,bestDistance=0,bestScore=0;
+        String strategy="live-v13|"+TradeLearner.strategy(settings);
         for(Engine.Quote q:fresh.values()){
             Deque<Engine.Quote> h=history.get(q.market);
             if(state.positions.containsKey(q.market)||state.cooldowns.getOrDefault(q.market,0L)>now)continue;
@@ -310,8 +323,9 @@ final class LiveCore {
             for(Engine.Quote v:h){lo=Math.min(lo,v.mid());hi=Math.max(hi,v.mid());}
             if(m<settings.momentum()||q.mid()<hi*.998)continue;
             signalCount++;
-            if(best==null||m>bestMomentum||(m==bestMomentum&&q.market.compareTo(best.market)<0)){
-                best=q;bestMomentum=m;bestDistance=Math.max(.02,Math.min(.05,1.5*(hi/lo-1)));
+            double score=m*state.learner.multiplier(q.market,m,false,1,strategy);
+            if(best==null||score>bestScore||(score==bestScore&&q.market.compareTo(best.market)<0)){
+                best=q;bestScore=score;bestMomentum=m;bestDistance=Math.max(.02,Math.min(.05,1.5*(hi/lo-1)));
             }
         }
         history.keySet().retainAll(fresh.keySet());state.cooldowns.entrySet().removeIf(x->x.getValue()<=now);
@@ -331,6 +345,8 @@ final class LiveCore {
         BigDecimal riskQty=equity.multiply(d(settings.risk())).divide(price.multiply(d(bestDistance+.022)),MC);
         BigDecimal qty=r.quantity(quote.divide(price,MC).min(riskQty).min(d(best.askSize)));
         if(!r.valid(qty,price)){note("Signaal past niet binnen orderminimum of risicolimiet");return;}
-        submit(new Order(UUID.randomUUID().toString(),best.market,true,qty,price,bestDistance,"Momentum",now,true),()->active.getAsBoolean()&&entries.getAsBoolean());
+        Order order=new Order(UUID.randomUUID().toString(),best.market,true,qty,price,bestDistance,"Momentum",now,true);
+        order.learningMomentum=bestMomentum;order.learningStrategy=strategy;
+        submit(order,()->active.getAsBoolean()&&entries.getAsBoolean());
     }
 }

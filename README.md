@@ -1,4 +1,10 @@
-# Trading Pro 3.0 — v0.12 (source update)
+# Trading Pro 3.0 — v0.13 (experimental source branch)
+## v0.13 — Langer winsttrades vasthouden en leren van live resultaten
+- Bij sterk, vers, doorlopend momentum kan het koersdoel in grotere stappen (4% van instap in plaats van 2,5%) worden verhoogd tot maximaal 20% boven de instap. Zonder sterk momentum blijft de take-profit gelden. Stop-loss, trailing stop die nooit daalt, dagverlies en reeds vastgezette uitstap hebben altijd voorrang.
+- Live leermodel verzamelt maximaal 600 volledig gesloten botposities, inclusief de netto-opbrengst en kosten van bevestigde deeluitvoeringen. Geen paper-, externe of verzonnen historie. Open orders en bestaande posities zonder leercontext tellen niet mee als afgeronde training.
+- Na minimaal 20 vergelijkbare uitkomsten per markt of momentumgroep kan het model de rangorde van reeds geldige signalen binnen een begrensde factor 0,8–1,2 aanpassen. Geen automatische verhoging van ordergrootte, risico of andere veiligheidslimieten; geen winstgarantie. Historie en context worden lokaal opgeslagen; geen live-testorders.
+- Pure-Java tests zijn offline uitgevoerd. JSON-journaltests en Android-build moeten nog slagen voordat een live APK wordt gebruikt. Dit is een afzonderlijke experimentele branch, niet in de v0.12 hoofdversie gemengd.
+
 
 ## v0.12 — Kapitaalcontrole en transparantie
 - Standaardprofielen blijven ongewijzigd. Live Custom kan na expliciete bevestiging tot 100% allocatie worden ingesteld, zonder automatisch te starten of aankopen te activeren. Paper blijft maximaal 80%.

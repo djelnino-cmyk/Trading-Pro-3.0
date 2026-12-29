@@ -51,6 +51,8 @@ public final class LiveCoreTest {
         check(m.posts==2&&!m.last.buy&&m.last.qty.compareTo(p.qty)<=0,"exit still works with new entries paused and cannot oversell");
         c.step(Collections.emptyList(),T+270000,()->false,()->true);
         check(a.positions.isEmpty()&&a.realized.signum()>0,"confirmed exit records net realized result");
+        check(a.learner.outcomes.size()==1&&a.learner.outcomes.get(0).pnl==a.realized.doubleValue(),"live learner records only actual confirmed full exit");
+        check(a.learner.multiplier("COIN0-EUR",.01,false,1,a.learner.outcomes.get(0).strategy)==1,"one live trade cannot change ranking");
         LiveCore.State b=state();Mock bm=new Mock(b);bm.timeout=true;LiveCore bc=bm.core();warm(bc,true);
         check(b.pending!=null&&b.blocked&&bm.posts==1,"ambiguous POST latches block and keeps client ID");
         bm.unknown=true;bc.step(Collections.emptyList(),T+180000,()->true,()->true);

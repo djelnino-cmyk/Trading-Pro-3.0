@@ -39,7 +39,8 @@ public final class LiveStrategyTest {
         mark(p,"104");LiveCore.dynamicExit(p,false);check(p.exit.equals("Trailing stop"),"reversal triggers protected exit");
         p=position("AAA-EUR","10","100");mark(p,"96");LiveCore.dynamicExit(p,true);check(p.exit.equals("Stop-loss"),"hard stop takes priority");
         p=position("AAA-EUR","10","100");mark(p,"108");LiveCore.dynamicExit(p,false);check(p.exit.equals("Take profit"),"weak momentum exits at target");
-        p=position("AAA-EUR","10","100");mark(p,"115");LiveCore.dynamicExit(p,true);check(p.exit.equals("Take profit"),"maximum target cannot extend beyond 15%");
+        p=position("AAA-EUR","10","100");mark(p,"115");LiveCore.dynamicExit(p,true);check(p.exit.isEmpty()&&p.target.compareTo(d("115"))>0,"strong winner may run beyond old 15% target");
+        mark(p,"120");LiveCore.dynamicExit(p,true);check(p.exit.equals("Take profit"),"maximum target cannot extend beyond 20%");
         Deque<Engine.Quote> h=new ArrayDeque<>();
         for(int i=0;i<3;i++)h.add(EngineTest.q("AAA-EUR",10+i*.1,1e6,1000,1000,t+i*30000));
         check(LiveCore.strongMomentum(h,h.peekLast(),s),"three fresh rising quotes permit extension");
