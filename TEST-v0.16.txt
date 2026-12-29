@@ -1,0 +1,283 @@
+PASS actual single-market object parsed
+PASS documented singleton array accepted
+PASS numeric string precision accepted
+PASS halted market cannot trade
+PASS no limit order support means no trade
+PASS empty market response cannot trade
+PASS multiple markets rejected
+PASS wrong market rejected
+PASS wrong quote rejected
+PASS wrong base rejected
+PASS available and reserved decoded independently
+PASS empty valid balance response accepted
+PASS invalid balance fails closed
+PASS invalid balance fails closed
+PASS invalid balance fails closed
+PASS missing tick size rejected with field
+PASS zero tick size rejected
+PASS fractional precision rejected
+PASS excessive precision rejected
+PASS inverted limits rejected
+PASS non-numeric limit rejected
+PASS wrong order type shape rejected
+PASS malformed JSON rejected
+PASS trailing junk rejected
+ALL 24 MARKET RULE JSON CHECKS PASSED
+PASS starts with €1000 cash
+PASS rejects stale market prices
+PASS momentum triggers simulated buys after warm-up
+PASS position-count cap
+PASS 80% invested cap after entry
+PASS never borrows cash
+PASS planned risk and per-coin cost caps
+PASS 5% marked day-loss latch
+PASS daily stop closes positions when bid depth allows
+PASS realized loss is reflected
+PASS daily stop prevents reopening
+PASS partial exit remains pending with limited bid depth
+PASS pending exit completes even when price recovers
+PASS cooldown after exit
+PASS stale data never executes orders
+PASS low-liquidity filter
+PASS rejects fills below exchange minimum quote amount
+PASS service loads once and saves every scan
+PASS regression: seven service scans advance warmup and invest
+PASS cash decreases and signal diagnostics work
+PASS long entry works at 1x
+PASS margin ratio at 1x
+PASS cash and per-position collateral caps 1x
+PASS long entry works at 2x
+PASS margin ratio at 2x
+PASS cash and per-position collateral caps 2x
+PASS long entry works at 3x
+PASS margin ratio at 3x
+PASS cash and per-position collateral caps 3x
+PASS long entry works at 5x
+PASS margin ratio at 5x
+PASS cash and per-position collateral caps 5x
+PASS long entry works at 10x
+PASS margin ratio at 10x
+PASS cash and per-position collateral caps 10x
+PASS leveraged borrowing accrues and lowers position value
+PASS long liquidation threshold below stop
+PASS gap liquidates isolated margin without negative cash
+PASS liquidation logged
+PASS negative momentum opens short in paper margin mode
+PASS short gains when price falls
+PASS short liquidation threshold above stop
+PASS short liquidation on adverse gap
+PASS momentum preset changes actual trade decisions
+PASS custom position cap enforced
+PASS custom allocation cap enforced
+PASS custom individual allocation cap enforced
+PASS custom stop risk applied
+PASS custom day loss threshold closes simulated positions
+PASS custom cooldown applied
+PASS out-of-bounds settings rejected
+ALL 51 CHECKS PASSED
+PASS insufficient matched samples leave priorities unchanged
+PASS profitable context ranked higher
+PASS losing context ranked lower
+PASS long results not applied to shorts
+PASS 1x results not applied to 2x
+PASS settings isolate learned outcomes
+PASS priority modifiers bounded
+PASS trained priority actually influences entry when capital/position limits bind
+PASS trained priority does not increase allocation
+PASS observer mode retains baseline deterministic ranking
+PASS partial fill does not train prematurely
+PASS full close adds exactly one outcome
+PASS combined result includes original cost and full realized net PnL
+PASS closed trade not counted again next scan
+PASS observer still records successful trades
+PASS legacy open position closes normally but is not incorrectly trained
+PASS profitable ratcheted stop is labelled trailing stop
+PASS rolling memory bounds and evicts old outcomes
+PASS extreme profits are clipped and cannot dominate rank beyond bound
+ALL 19 LEARNING CHECKS PASSED
+PASS new paper defaults to auto ceiling 2x
+PASS stable paper long can use 2x
+PASS stable paper short can use 2x
+PASS volatile long falls back to spot
+PASS volatile short is skipped, not opened at unsupported 1x
+PASS marginal signal does not use leverage
+PASS choppy signal does not use leverage
+PASS price spike does not raise leverage
+PASS wide spread prevents leverage
+PASS loss never triggers higher leverage
+PASS 3x needs evidence
+PASS 19 outcomes insufficient for 3x
+PASS sufficient comparable positive outcomes allow 3x under stricter gates
+PASS long evidence cannot justify short escalation
+PASS 3x requires tighter range
+PASS configured ceiling always wins
+PASS automatic pilot never goes above 3x
+PASS negative comparable 3x results prevent 3x
+PASS negative 2x outcomes cause spot fallback
+PASS observer mode never uses learned escalation
+PASS one account holds different chosen leverages simultaneously
+PASS choice has recorded rationale
+PASS adaptive margin respects existing allocation and cash limits
+PASS open leverage remains unchanged after policy ceiling changes
+ALL 24 AUTO LEVERAGE CHECKS PASSED
+PASS live signal submits one durably recorded IOC intent
+PASS absolute order cap includes fee buffer
+PASS quantity and price match market precision
+PASS unconfirmed order not treated as position
+PASS unsettled fills cannot book position or create new order
+PASS terminal partial buy records actual executed quantity only
+PASS ledger accounts for actual fee and partial size
+PASS exit still works with new entries paused and cannot oversell
+PASS confirmed exit records net realized result
+PASS live learner records only actual confirmed full exit
+PASS one live trade cannot change ranking
+PASS ambiguous POST latches block and keeps client ID
+PASS lookup failure never replays POST
+PASS restart reconciles original intent exactly once and stays blocked
+PASS existing external coin excluded from purchases
+PASS new orders require explicit arm
+PASS journal failure prevents real order
+PASS stale quotes cannot trade
+PASS HMAC request signing matches reference vector
+ALL 19 LIVE CORE CHECKS PASSED
+PASS increase sets explicit allocation and maximum order
+PASS additional cash is not misclassified as profit
+PASS day-start baseline adjusts exactly with allocation
+PASS existing account, realized results, journal and cooldowns retained
+PASS allocation logged separately; original state not mutated
+PASS decrease releases budget without rewriting P&L
+PASS maximum-order-only change does not move cash
+PASS insufficient available EUR rejected
+PASS existing ledger discrepancy cannot be hidden by lowering allocation
+PASS order cap above budget rejected
+PASS zero budget rejected
+PASS sub-cent allocations rejected
+PASS exponent input rejected
+PASS daily halt cannot be cleared with a budget change
+PASS blocked journal cannot be changed
+PASS pending order blocks allocation change
+PASS open bot position blocks allocation change
+PASS allocation decrease cannot create negative bot cash
+ALL 18 BUDGET CHECKS PASSED
+PASS explicit initial authorization
+PASS transient error disarms entries
+PASS successful scan never auto-rearms
+PASS explicit resume requests preflight only
+PASS manual stop invalidates in-flight preflight
+PASS pause does not erase original fault
+PASS fresh fault cancels pending request
+PASS failed preflight stays stopped
+PASS strong signal while paused cannot buy
+PASS balance diagnostics work with entries paused
+PASS fresh preflight does not place buy
+PASS explicit resume with valid preflight arms future scans
+PASS next eligible scan may issue exactly one mock order
+PASS insufficient EUR retains hard block
+PASS balance checked even with no fresh quotes, no rearm
+PASS failed balance cannot enable resume
+PASS journal failure cancels resume
+PASS read-only market probe performs no order
+PASS no fresh market means no probe and no order
+PASS safe numeric API error classification
+PASS restored diagnostics do not restore permission
+ALL 21 ENTRY GATE CHECKS PASSED
+PASS live cap 25%, paper unchanged
+PASS stronger signal increases allocation within cap
+PASS volatile signal reduces allocation
+PASS small gains do not prematurely tighten or exit
+PASS strong momentum extends target and protects gain
+PASS trailing stop never falls
+PASS reversal triggers protected exit
+PASS hard stop takes priority
+PASS weak momentum exits at target
+PASS strong winner may run beyond old 15% target
+PASS maximum target cannot extend beyond 20%
+PASS three fresh rising quotes permit extension
+PASS stale samples cannot extend
+PASS dust distinguished from sellable positions
+PASS dust retained, other exit proceeds
+PASS display rounds price without changing underlying value
+PASS historical EUR display rounded
+ALL 17 LIVE STRATEGY CHECKS PASSED
+PASS actual JSON store preserves leveraged trade across service scans
+PASS actual JSON round trip preserves short direction, leverage, margin
+PASS actual JSON round trip preserves warmup diagnostics and cash
+PASS paper equity invariant after serialization
+PASS paper settings persisted independently
+PASS live draft persisted separately
+PASS paper reset leaves live draft intact
+PASS legacy v0.2 state receives unchanged aggressive defaults
+PASS learning mode and partial result survive serialization
+PASS complete outcome survives serialization
+PASS v0.3 migration preserves paper equity without inventing training data
+PASS fresh paper uses auto max 2x
+PASS automatic ceiling survives reload
+PASS explicit manual option survives reload
+PASS failed persistence does not commit simulated changes
+PASS new live profile allows 25 percent
+PASS legacy aggressive preset migrates
+PASS explicit lower cap is not overwritten
+PASS partial profit marker survives reload
+PASS live learning, pending metadata and partial close accumulation survive reload
+PASS live dynamic position, dust and pending marker survive reload
+PASS legacy live journal preserves stop and old policy
+PASS legacy position defaults to no partial profit
+PASS legacy journal does not fabricate learning outcomes
+ALL STORAGE CHECKS PASSED
+PASS existing presets unchanged
+PASS paper still capped at 80%
+PASS live cap cannot exceed 100%
+PASS 80% allocation blocks new entry even with 153 EUR cash
+PASS explicit full-budget mode releases original reserve even with marked loss
+PASS exchange locked not subtracted twice or added to cash
+PASS absolute order cap still enforced
+PASS unallocated exchange cash never used
+PASS ledger discrepancy cannot be hidden by exchange reservation
+PASS pending buy reservation displayed separately; no concurrent purchase
+PASS hard block retained
+PASS day halt retained
+PASS missing balance never permits entry
+ALL 13 CAPITAL CHECKS PASSED
+PASS 5/15/60 minute history distinct
+PASS new high and rolling turnover increase detected
+PASS scanner ranking factor bounded
+PASS history gap resets without fabricated data
+PASS nineteen results cannot rerank
+PASS existing v13 and new context outcomes learn together
+PASS historical influence decays
+PASS settings isolated
+PASS strongest invalid exchange minimum falls through to second candidate
+PASS fallback preserves maximum order including buffer
+PASS scanner explains rejected market
+PASS API error never falls through to another order
+PASS paused scanner remains read only
+PASS 40 percent partial profit sizing
+PASS no deliberate dust on partial profit
+PASS confirmed rising winner prepares one partial exit
+PASS partial fill preserves remaining trend and no premature learning
+PASS one-time trim never repeats
+PASS hard exit retains priority after trim and while paused
+PASS partial plus final net outcome learned exactly once
+PASS matched shadow comparison after costs
+ALL 21 ADAPTIVE CHECKS PASSED
+PASS multi-timeframe closed candles confirm bullish trend
+PASS bearish trend rejected
+PASS missing candle refuses entry
+PASS open candle excluded
+PASS stale candles cannot authorize
+PASS anti-FOMO rejects price spike
+PASS live candidate without candle confirmation never submits
+PASS invalid strongest rule and bounded second candle fetch do not bypass confirmation
+PASS confirmed bullish candidate reaches existing mock order guard
+PASS post-sale actual quote observed
+PASS missing post-sale quote not invented
+PASS new manual per-coin cap keeps default unchanged
+PASS hard live risk cap unchanged
+PASS repeated confirmed losses tracked
+PASS BTC is exempt from relative-strength filter
+PASS altcoin must beat BTC by at least 0.20 percentage point
+PASS stronger altcoin passes relative-strength filter
+PASS boundary relative strength accepted
+PASS missing benchmark preserves original filters
+PASS non-finite candidate rejected when benchmark known
+ALL 20 TREND CHECKS PASSED

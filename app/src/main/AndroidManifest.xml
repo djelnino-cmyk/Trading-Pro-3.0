@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="nl.bitvavotradingpro.paper" android:versionCode="15" android:versionName="0.15-adaptive-trend">
+    package="nl.bitvavotradingpro.paper" android:versionCode="17" android:versionName="0.17-net-profit-candidate">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>

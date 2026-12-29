@@ -69,6 +69,21 @@ public final class TradeLearner {
         for(int i=outcomes.size()-1;i>=0;i--){Outcome x=outcomes.get(i);if(x.closed>now||now-x.closed>24*3600000L||!market.equals(x.market)||x.shortSide||x.leverage!=1)continue;if(x.pnl>=0)break;if(++losses>=2)break;}
         return losses;
     }
+    /** Temporary pause based only on actual closed net outcomes; never increases exposure.
+     * Coin: two consecutive losses within 24h, pause 1h after latest loss.
+     * Regime: at least 20 matching outcomes in 30d, negative net and profit factor <1,
+     * pause 6h after the latest loss. Old strategies are not mixed with the new policy. */
+    boolean lossPause(String market,String strategy,String regime,long now){
+        if(recentLosses(market,now)>=2){
+            long latest=0;for(Outcome x:outcomes)if(x.market.equals(market)&&!x.shortSide&&x.leverage==1&&x.closed<=now)latest=Math.max(latest,x.closed);
+            if(now-latest<3600000L)return true;
+        }
+        Stats s=new Stats();long latestLoss=0;
+        for(Outcome x:outcomes)if(!x.shortSide&&x.leverage==1&&x.closed<=now&&now-x.closed<=30L*86400000L&&x.strategy.equals(strategy+"|regime="+regime)){
+            s.add(x);if(x.pnl<0)latestLoss=Math.max(latestLoss,x.closed);
+        }
+        return s.ready()&&s.pnl<0&&s.gains<s.losses&&now-latestLoss<6*3600000L;
+    }
     public double multiplier(String market,double momentum,boolean shortSide,int leverage,String strategy){
         if(!adaptive)return 1;
         Stats a=coin(market,shortSide,leverage,strategy), b=signal(momentum,shortSide,leverage,strategy);

@@ -23,10 +23,10 @@ if [[ "${CI:-}" == "true" ]]; then
   mkdir -p "$WORK/json-tests"
   P="$SRC/java/nl/bitvavotradingpro/paper"
   javac --release 8 -encoding UTF-8 -cp "$JSON_JAR" -d "$WORK/json-tests" \
-    "$P"/{Engine,TradingSettings,TradeLearner,AutoLeverage,ScanSession,LiveCore,AdaptiveScanner,TrendAnalysis,PostTradeReview,LiveSignature,EntryGate,LiveFailure,LiveApi,DisplayFormat,Store,LiveStore}.java \
-    "$ROOT/tests"/{MarketRuleTest,EngineTest,LearningTest,AutoLeverageTest,LiveCoreTest,LiveBudgetTest,EntryGateTest,LiveStrategyTest,StoreTest,CapitalTest,AdaptiveTest,TrendTest}.java \
+    "$P"/{Engine,TradingSettings,TradeLearner,AutoLeverage,ScanSession,LiveCore,ProfitPolicy,AdaptiveScanner,TrendAnalysis,PostTradeReview,LiveSignature,EntryGate,LiveFailure,LiveApi,DisplayFormat,Store,LiveStore}.java \
+    "$ROOT/tests"/{MarketRuleTest,EngineTest,LearningTest,AutoLeverageTest,LiveCoreTest,LiveBudgetTest,EntryGateTest,LiveStrategyTest,StoreTest,CapitalTest,AdaptiveTest,TrendTest,ProfitReplay,ProfitPaperTest}.java \
     "$ROOT/tests/stubs/android/content"/{Context,SharedPreferences}.java
-  for test in MarketRuleTest EngineTest LearningTest AutoLeverageTest LiveCoreTest LiveBudgetTest EntryGateTest LiveStrategyTest StoreTest CapitalTest AdaptiveTest TrendTest; do
+  for test in MarketRuleTest EngineTest LearningTest AutoLeverageTest LiveCoreTest LiveBudgetTest EntryGateTest LiveStrategyTest StoreTest CapitalTest AdaptiveTest TrendTest ProfitPaperTest; do
     java -cp "$WORK/json-tests:$JSON_JAR" "nl.bitvavotradingpro.paper.$test"
   done
 fi

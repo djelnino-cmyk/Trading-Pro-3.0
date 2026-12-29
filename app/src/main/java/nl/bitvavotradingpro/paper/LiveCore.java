@@ -248,6 +248,14 @@ final class LiveCore {
         BigDecimal quantized=floor(total,r.quantityDecimals);
         return quantized.compareTo(r.minBase)<0||quantized.multiply(price).compareTo(r.minQuote)<0;
     }
+    /** Additional confirmation only: no allocation or risk adjustment.
+     * With fresh comparable BTC history, an altcoin must outperform BTC over one hour
+     * by at least 0.20 percentage point. BTC itself is exempt from this comparison;
+     * its broader market trend is still mandatory in the candidate policy. */
+    static boolean relativeStrengthAllows(String market,double candidateHour,double btcHour){
+        if("BTC-EUR".equals(market))return true;
+        return Double.isFinite(btcHour)&&Double.isFinite(candidateHour)&&candidateHour>=btcHour+.002;
+    }
     static double allocation(TradingSettings s,Engine.Quote q,double momentum,double distance){
         double strength=Math.max(0,Math.min(1,(momentum/s.momentum()-1)/2));
         double quality=Math.max(0,1-q.spread()/s.spread());
@@ -265,7 +273,8 @@ final class LiveCore {
     static void dynamicExit(Position p,boolean strong){
         // Never relax an existing stop, and always honor an exit already latched.
         if(!p.exit.isEmpty())return;
-        if(p.high.compareTo(p.entry.multiply(d(1.05)))>=0){
+        double trigger=ProfitPolicy.newPosition(p)?Math.max(.035,p.trailDistance+.015):.05;
+        if(p.high.compareTo(p.entry.multiply(d(1+trigger)))>=0){
             p.stop=p.stop.max(p.high.multiply(d(1-p.trailDistance))).max(p.entry.multiply(d(1.01)));
         }
         if(p.last.compareTo(p.stop)<=0){p.exit=p.stop.compareTo(p.entry)>0?"Trailing stop":"Stop-loss";return;}
@@ -343,9 +352,9 @@ final class LiveCore {
         // Keep independently sampled live signal history, never import paper positions or fake P&L.
         resumeReady=all&&!state.halted&&!exitWaiting;
         if(exitWaiting){note("Uitstap wacht op markt/diepte • geen nieuwe aankopen");return;}
-        // Optional profit trim only after every mandatory exit has been checked.
-        // Never initiate a discretionary trim during a buy pause or when another position lacks a fresh quote.
-        if(all&&!state.halted&&entries.getAsBoolean()){
+        // Legacy compatibility for offline regression fixtures. Production candidate avoids
+        // discretionary trims altogether; mandatory exits still precede entries.
+        if(trendSource==null&&all&&!state.halted&&entries.getAsBoolean()){
             for(Position p:state.positions.values()){
                 Engine.Quote q=fresh.get(p.market);
                 if(p.trimmed||!p.exit.isEmpty()||p.trailDistance<=0||p.last.compareTo(p.entry.multiply(d(1.08)))<0
@@ -358,7 +367,7 @@ final class LiveCore {
         }
         List<AdaptiveScanner.Candidate> ranked=new ArrayList<>();
         Map<String,String> details=new LinkedHashMap<>();scanDetails=details;
-        String strategy="live-v13|"+TradeLearner.strategy(settings);
+        String strategy=(trendSource==null?"live-v13":ProfitPolicy.VERSION)+"|"+TradeLearner.strategy(settings);
         for(Engine.Quote q:fresh.values()){
             Deque<Engine.Quote> h=history.get(q.market);
             AdaptiveScanner.Metrics metrics=scanner.metrics(q);
@@ -375,6 +384,8 @@ final class LiveCore {
             double m=q.mid()/h.peekFirst().mid()-1, lo=q.mid(),hi=q.mid();
             for(Engine.Quote v:h){lo=Math.min(lo,v.mid());hi=Math.max(hi,v.mid());}
             if(m<settings.momentum()||q.mid()<hi*.998){details.put(q.market,detail(metrics,"Kort momentum onvoldoende of terugval"));continue;}
+            if(trendSource!=null&&!ProfitPolicy.steady(h,q)){details.put(q.market,detail(metrics,"Wacht op gelijkmatige koersontwikkeling"));continue;}
+            if(trendSource!=null&&state.learner.lossPause(q.market,strategy,metrics.regime(),now)){details.put(q.market,detail(metrics,"Tijdelijke pauze na negatieve netto resultaten"));continue;}
             signalCount++;
             double distance=Math.max(.02,Math.min(.05,1.5*(hi/lo-1)));
             double score=m*metrics.rankFactor()*state.learner.adaptiveMultiplier(q.market,m,strategy,metrics.regime(),now);
@@ -409,6 +420,19 @@ final class LiveCore {
         // Real exchange validation is bounded: at most three candidate rule reads per scan.
         // An API/JSON failure propagates and stops entries; only ordinary invalid size/status falls through.
         int queries=0;long started=System.nanoTime();
+        TrendAnalysis.Signal btcTrend=null;
+        if(trendSource!=null){
+            Engine.Quote benchmark=fresh.get("BTC-EUR");
+            if(benchmark==null){note("Marktfilter: geen verse BTC koers");return;}
+            CachedTrend btc=trends.get("BTC-EUR");
+            if(btc==null||now/TrendAnalysis.BAR!=btc.at/TrendAnalysis.BAR){
+                if(now<nextTrendRead){note("Marktfilter: wacht op BTC candles");return;}
+                nextTrendRead=now+30_000L;stage="BTC trendcontrole";
+                btc=new CachedTrend(trendSource.fetch("BTC-EUR",now),now);trends.put("BTC-EUR",btc);
+            }
+            btcTrend=btc.signal;
+            if(!ProfitPolicy.marketAllows(btcTrend)){note("Marktfilter: BTC trend niet bevestigd");return;}
+        }
         for(AdaptiveScanner.Candidate candidate:ranked){
             if(queries>=3||!active.getAsBoolean()||!entries.getAsBoolean())break;
             Engine.Quote best=candidate.quote;double bestMomentum=candidate.momentum,bestDistance=candidate.distance;
@@ -418,16 +442,20 @@ final class LiveCore {
             }
             if(trendSource!=null){
                 CachedTrend cached=trends.get(best.market);
-                if(cached==null||now-cached.at>=5*60_000L){
+                if(cached==null||now/TrendAnalysis.BAR!=cached.at/TrendAnalysis.BAR){
                     if(now<nextTrendRead){details.put(best.market,detail(candidate.metrics,"Wacht op candlecontrole"));continue;}
                     nextTrendRead=now+30_000L;stage="Trendcontrole aankoop";
                     TrendAnalysis.Signal signal=trendSource.fetch(best.market,now);cached=new CachedTrend(signal,now);trends.put(best.market,cached);
                 }
                 details.put(best.market,detail(candidate.metrics,cached.signal.summary()));
                 if(!cached.signal.ready||!cached.signal.bullish)continue;
+                if(!ProfitPolicy.relativeAllows(best.market,cached.signal,btcTrend)){
+                    details.put(best.market,detail(candidate.metrics,"Relatieve sterkte of BTC trend onvoldoende"));continue;
+                }
                 if(bestMomentum>Math.max(.025,3*cached.signal.atr)){details.put(best.market,detail(candidate.metrics,"Anti-FOMO: actuele koerssprong"));continue;}
-                double roundTrip=.005+best.spread()+.002; // conservative estimate, not account fee tier
-                if(Math.max(.05,2.5*bestDistance)<=2*roundTrip){details.put(best.market,detail(candidate.metrics,"Verwacht doel onvoldoende boven kosten"));continue;}
+                bestDistance=ProfitPolicy.distance(bestDistance,cached.signal);
+                if(!ProfitPolicy.worthwhile(best,bestDistance)){details.put(best.market,detail(candidate.metrics,"Volatiliteit of netto risico-rendement onvoldoende"));continue;}
+                allowed=capital.allowed(state,settings,best,bestMomentum,bestDistance);
             }
             stage="Marktregels aankoop";queries++;Rule r=checkedRule(best.market);
             if(r==null){details.put(best.market,detail(candidate.metrics,"Markt niet verhandelbaar"));continue;}
@@ -437,6 +465,7 @@ final class LiveCore {
             BigDecimal riskQty=equity.multiply(d(settings.risk())).divide(price.multiply(d(bestDistance+.022)),MC);
             BigDecimal qty=r.quantity(quote.divide(price,MC).min(riskQty).min(d(best.askSize)));
             if(!r.valid(qty,price)){details.put(best.market,detail(candidate.metrics,"Orderminimum, diepte of risicolimiet"));continue;}
+            if(trendSource!=null&&!ProfitPolicy.sellableAtStop(r,qty,price,bestDistance)){details.put(best.market,detail(candidate.metrics,"Verkoopminimum bij stop niet haalbaar"));continue;}
             if(!best.valid(now+(System.nanoTime()-started)/1_000_000L)){details.put(best.market,detail(candidate.metrics,"Koers verouderd"));break;}
             details.put(best.market,detail(candidate.metrics,"Order voorbereid"));
             Order order=new Order(UUID.randomUUID().toString(),best.market,true,qty,price,bestDistance,"Momentum",now,true);

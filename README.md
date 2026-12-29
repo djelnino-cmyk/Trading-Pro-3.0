@@ -1,3 +1,7 @@
+# Trading Pro 3.0 — v0.16 Relative Strength (experimenteel)
+
+Zie [RELEASE-v0.16-NL.md](RELEASE-v0.16-NL.md), [BACKTEST-v0.16.csv](BACKTEST-v0.16.csv) en [TEST-v0.16.txt](TEST-v0.16.txt).
+
 # Trading Pro 3.0 — v0.14 Adaptive Intelligence (test branch)
 
 - Live dashboard: compacte portefeuille/cash/positievelden, directe Settings (alleen bewerkbaar bij gestopte service), scanner, AI-analyse, inklapbare diagnostiek en beheer. Restposities apart. Koopstop en servicecontrole blijven zichtbaar.
@@ -192,3 +196,9 @@ Read-only koppeling met saldo: aparte Bitvavo API-sleutel met minimale rechten, 
 - Post-trade observations: actual final fill and subsequent fresh bid quotes at 15/30/60 minutes; no gaps filled. Two recent confirmed same-coin losses extend cooldown to at least 30 minutes. Observations remain diagnostic, not self-modifying strategies. Shadow comparison includes sampled BTC reference, not a full market benchmark.
 - Live coin cap opt-in up to 40%; default remains 25%, planned risk remains 1% maximum, day loss 5% maximum, total 100% maximum. Existing account, keys, journal and settings identities unchanged. No new settings activated automatically.
 - Costs: existing fee/price risk buffers remain; candidate filter compares target to conservative cost estimate, not account-specific fee tier. No live orders were used in tests. Historical strategy profitability and Android-device behavior remain unverified.
+
+## v0.17 netto-winst kandidaat (niet live vrijgegeven)
+
+Zie [audit en offline vergelijking](PROFIT-AUDIT-v0.17.md).
+De nieuwste bron is v0.16 uit het buildpakket; dit is een experimentele branch, niet een live-update.
+Draai `bash tooling/test-profit-offline.sh` voor de offline spot-paper- en regressietests. Geen echte orders.

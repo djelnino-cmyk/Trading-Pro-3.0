@@ -24,9 +24,12 @@ public final class TrendTest {
         state=AdaptiveTest.state();mock=new AdaptiveTest.Mock(state);AdaptiveTest.warm(new LiveCore(state,mock,x->{},s,(m,n)->bull),t,true);
         check(mock.posts==0,"invalid strongest rule and bounded second candle fetch do not bypass confirmation");
         state=AdaptiveTest.state();mock=new AdaptiveTest.Mock(state);
-        LiveCore core=new LiveCore(state,mock,x->{},s,(m,n)->bull);
-        for(int i=0;i<6;i++)core.step(Collections.singletonList(AdaptiveTest.q("BBB-EUR",10+i*.03,t+i*30000,1e6)),t+i*30000,()->true,()->true);
-        check(mock.posts==1&&mock.last.market.equals("BBB-EUR"),"confirmed bullish candidate reaches existing mock order guard");
+        LiveCore core=new LiveCore(state,mock,x->{},s,(m,n)->ProfitReplay.trend(m,true));
+        for(int i=0;i<10&&mock.posts==0;i++){
+            long n=t+i*30000L;
+            core.step(Arrays.asList(AdaptiveTest.q("BBB-EUR",10+i*.025,n,1e6),AdaptiveTest.q("BTC-EUR",100,n,0)),n,()->true,()->true);
+        }
+        check(mock.posts==1&&mock.last.market.equals("BBB-EUR"),"confirmed bullish candidate and BTC reach existing mock order guard");
         PostTradeReview review=new PostTradeReview();review.add("AAA-EUR",t,10);Map<String,Engine.Quote> q=new HashMap<>();
         long n=t+900000;q.put("AAA-EUR",AdaptiveTest.q("AAA-EUR",11,n,1e6));review.update(q,n);
         check(review.entries.get(0).returns[0]>.09,"post-sale actual quote observed");
@@ -34,6 +37,12 @@ public final class TrendTest {
         check(new TradingSettings("Custom",15,1,5,80,40,.6,100000,.5,5,true).coinPct==40&&s.coinPct==25,"new manual per-coin cap keeps default unchanged");
         boolean rejected=false;try{new TradingSettings("Custom",15,1.1,5,80,40,.6,100000,.5,5,true);}catch(IllegalArgumentException ex){rejected=true;}check(rejected,"hard live risk cap unchanged");
         TradeLearner l=new TradeLearner();for(int i=0;i<2;i++)l.add(new TradeLearner.Outcome(t-i*1000,"AAA-EUR","s","Stop",false,1,.02,100,-2));check(l.recentLosses("AAA-EUR",t)==2,"repeated confirmed losses tracked");
+        check(LiveCore.relativeStrengthAllows("BTC-EUR",.005,.02),"BTC is exempt from relative-strength filter");
+        check(!LiveCore.relativeStrengthAllows("ALT-EUR",.011,.010),"altcoin must beat BTC by at least 0.20 percentage point");
+        check(LiveCore.relativeStrengthAllows("ALT-EUR",.013,.010),"stronger altcoin passes relative-strength filter");
+        check(LiveCore.relativeStrengthAllows("ALT-EUR",.012,.010),"boundary relative strength accepted");
+        check(!LiveCore.relativeStrengthAllows("ALT-EUR",.010,Double.NaN),"missing benchmark refuses relative comparison");
+        check(!LiveCore.relativeStrengthAllows("ALT-EUR",Double.NaN,.010),"non-finite candidate rejected when benchmark known");
         System.out.println("ALL "+checks+" TREND CHECKS PASSED");
     }
 }
