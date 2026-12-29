@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, v0.13-live-learning, v0.14-adaptive, v0.15-adaptive-trend]
+    branches: [v0.17-net-profit-candidate]
 permissions:
   contents: read
 jobs:
