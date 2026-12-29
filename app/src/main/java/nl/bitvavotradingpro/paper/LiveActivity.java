@@ -18,7 +18,8 @@ import java.util.concurrent.*;
 
 public final class LiveActivity extends Activity {
     private static final int BG=0xff0c121c,PANEL=0xff172332,WHITE=0xffeff5fb,MUTED=0xff9aabbe,AMBER=0xffffc875,RED=0xffff8393,GREEN=0xff58e2ab;
-    private LinearLayout page,positions,events;
+    private LinearLayout page,positions,events,dustPositions,technical,toolsPanel;
+    private TextView cashCard,investedCard,learningCard;
     private ScrollView scroll;
     private TextView ordersHeader,trendDetails,zoomLabel,equityView,pnlView,buyStatus;
     private LiveCurve chart;
@@ -41,14 +42,18 @@ public final class LiveActivity extends Activity {
         super.onCreate(b);LiveService.restoreFault(this);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         scroll=new ScrollView(this);scroll.setBackgroundColor(BG);page=new LinearLayout(this);page.setOrientation(1);page.setPadding(dp(18),dp(18),dp(18),dp(28));scroll.addView(page);
-        page.addView(label("Trading Pro 3.0",25,WHITE));page.addView(label("BITVAVO • LIVE SPOT • ECHT GELD",14,AMBER));
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView headerTitle=label("Trading Pro 3.0",23,WHITE);headerTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        header.addView(headerTitle,new LinearLayout.LayoutParams(0,-2,1));
+        header.addView(makeButton("Settings",v->liveSettings()),new LinearLayout.LayoutParams(dp(104),dp(44)));
+        page.addView(header);page.addView(label("LIVE SPOT • ECHT GELD",13,AMBER));
         LinearLayout dash=panel(page);
         status=label("Live niet gestart",17,AMBER);dash.addView(status);
         buyStatus=label("Nieuwe aankopen: uit",13,MUTED);dash.addView(buyStatus);
-        fault=label("",13,AMBER);dash.addView(fault);fault.setVisibility(View.GONE);
+        fault=label("",13,AMBER);fault.setVisibility(View.GONE);
         resume=makeButton("Hervat aankopen • controleer eerst",v->confirmResume());
         LinearLayout.LayoutParams resumeLp=new LinearLayout.LayoutParams(-1,dp(48));resumeLp.setMargins(0,dp(5),0,dp(6));dash.addView(resume,resumeLp);
-        diagnostics=label("",13,MUTED);dash.addView(diagnostics);
+        diagnostics=label("",13,MUTED);
         dash.addView(label("LIVE portefeuille • botwaarde",16,MUTED));
         equityView=label("—",36,WHITE);equityView.setTypeface(Typeface.DEFAULT,Typeface.BOLD);dash.addView(equityView);
         pnlView=label("—",15,MUTED);dash.addView(pnlView);
@@ -58,21 +63,33 @@ public final class LiveActivity extends Activity {
         zoomLabel=label(ZOOM_LABELS[zoom],14,WHITE);zoomLabel.setGravity(Gravity.CENTER);zoomRow.addView(zoomLabel,new LinearLayout.LayoutParams(0,dp(48),2));
         Button in=makeButton("+",v->changeZoom(-1));in.setContentDescription("Inzoomen");in.setOnClickListener(v->changeZoom(-1));zoomRow.addView(in,new LinearLayout.LayoutParams(0,dp(48),1));dash.addView(zoomRow);
         trendDetails=label("Wacht op de eerste live waardemeting",12,MUTED);dash.addView(trendDetails);
-        summary=label("Geen toegewezen kapitaal",16,WHITE);dash.addView(summary);
-        account=label(accountStatus,14,MUTED);dash.addView(account);
-        LinearLayout nav=new LinearLayout(this);nav.setOrientation(1);
-        Button ordersQuick=makeButton("Posities en orders",v->{if(ordersHeader!=null)scroll.smoothScrollTo(0,ordersHeader.getTop());});nav.addView(ordersQuick,new LinearLayout.LayoutParams(-1,dp(45)));
-        LinearLayout nav2=new LinearLayout(this);Button paperQuick=makeButton("Paper-overzicht",v->openPaper()),marketQuick=makeButton("Candlesticks",v->openMarket("BTC-EUR"));paperQuick.setTextSize(13);marketQuick.setTextSize(13);
-        LinearLayout.LayoutParams n1=new LinearLayout.LayoutParams(0,dp(44),1);n1.setMargins(0,dp(5),dp(4),0);nav2.addView(paperQuick,n1);LinearLayout.LayoutParams n2=new LinearLayout.LayoutParams(0,dp(44),1);n2.setMargins(dp(4),dp(5),0,0);nav2.addView(marketQuick,n2);nav.addView(nav2);page.addView(nav);
-        screenshots=button("Screenshots toestaan",v->toggleScreenshots());
-        page.addView(label("Livepilot: alleen spot (1×). Stops werken alleen als de service, internet en Bitvavo beschikbaar zijn. Geen opnamerechten.",12,MUTED));
-        setup=button("Live instellen",v->configure());budgetButton=button("Botbudget / maximumorder aanpassen",v->editBudget());budgetHint=label("",12,MUTED);page.addView(budgetHint);check=button("Controleer saldo (alleen lezen)",v->verify());unlock=button("Controleer en hef blokkade op",v->unlock());start=button("Start live bot • echte orders",v->confirmStart());
-        pause=button("NOODSTOP • geen nieuwe aankopen",v->{LiveService.pauseEntries();startService(new Intent(this,LiveService.class).setAction(LiveService.PAUSE));render();});
-        stop=button("Stop service • stopt ook exitbewaking",v->new AlertDialog.Builder(this).setTitle("Stop de live service?")
+        LinearLayout cards=new LinearLayout(this);cashCard=label("Botkas —",17,WHITE);investedCard=label("Posities —",17,WHITE);
+        cards.addView(cashCard,new LinearLayout.LayoutParams(0,-2,1));cards.addView(investedCard,new LinearLayout.LayoutParams(0,-2,1));dash.addView(cards);
+        summary=label("Geen toegewezen kapitaal",14,MUTED);dash.addView(summary);
+        account=label(accountStatus,13,MUTED);dash.addView(account);
+        LinearLayout nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER);
+        for(String name:new String[]{"Scanner","AI analyse","Candles"}){
+            Button bnav=makeButton(name,v->{if("Scanner".equals(name))showScanner();else if("AI analyse".equals(name))showLearning();else openMarket("BTC-EUR");});
+            bnav.setTextSize(13);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,dp(45),1);np.setMargins(dp(2),0,dp(2),0);nav.addView(bnav,np);
+        }
+        page.addView(nav);
+        ordersHeader=label("Open botposities",18,WHITE);page.addView(ordersHeader);
+        positions=panel(page);dustPositions=panel(page);
+        page.addView(label("Orders en transacties",17,WHITE));events=panel(page);
+        start=toolButton(dash,"Start live bot • echte orders",v->confirmStart());
+        pause=toolButton(dash,"NOODSTOP • geen nieuwe aankopen",v->{LiveService.pauseEntries();startService(new Intent(this,LiveService.class).setAction(LiveService.PAUSE));render();});pause.setBackground(background(0xff71323e,12));
+        stop=toolButton(dash,"Stop service • stopt ook exitbewaking",v->new AlertDialog.Builder(this).setTitle("Stop de live service?")
             .setMessage("Open posities blijven op Bitvavo staan. De bot bewaakt daarna geen stops of targets; beheer posities zelf. Eén reeds verzonden order kan nog worden uitgevoerd.")
             .setNegativeButton("Annuleren",null).setPositiveButton("Stop service",(d,w)->{LiveService.pauseEntries();startService(new Intent(this,LiveService.class).setAction(LiveService.STOP));render();}).show());
-        ordersHeader=label("Open botposities (geen overige Bitvavo-bezit)",17,WHITE);page.addView(ordersHeader);page.addView(label("Tik op een positie voor de koersgrafiek.",12,MUTED));positions=panel(page);
-        page.addView(label("Orders en bevestigde transacties",17,WHITE));events=panel(page);
+        Button tech=button("Diagnostiek en foutmeldingen ▾",v->{boolean show=technical.getVisibility()!=View.VISIBLE;technical.setVisibility(show?View.VISIBLE:View.GONE);});
+        technical=panel(page);technical.addView(diagnostics);technical.addView(fault);technical.setVisibility(View.GONE);
+        Button more=button("Beheer & veiligheid ▾",v->toolsPanel.setVisibility(toolsPanel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        toolsPanel=panel(page);
+        screenshots=toolButton(toolsPanel,"Screenshots toestaan",v->toggleScreenshots());
+        toolsPanel.addView(label("Livepilot: alleen spot (1×). Stops werken alleen als de service, internet en Bitvavo beschikbaar zijn. Geen opnamerechten.",12,MUTED));
+        setup=toolButton(toolsPanel,"Live instellen",v->configure());budgetButton=toolButton(toolsPanel,"Botbudget / maximumorder aanpassen",v->editBudget());
+        budgetHint=label("",12,MUTED);toolsPanel.addView(budgetHint);check=toolButton(toolsPanel,"Controleer saldo (alleen lezen)",v->verify());unlock=toolButton(toolsPanel,"Controleer en hef blokkade op",v->unlock());
+        toolsPanel.setVisibility(View.GONE);
         button("Terug naar live trend",v->scroll.smoothScrollTo(0,0));
         button("Terug naar paper",v->openPaper());setContentView(scroll);
         if(Build.VERSION.SDK_INT>=30){scroll.setOnApplyWindowInsetsListener((v,insets)->{
@@ -114,6 +131,62 @@ public final class LiveActivity extends Activity {
     private TextView label(String t,int size,int color){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,8,0,8);return v;}
     private Button makeButton(String t,View.OnClickListener click){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(WHITE);b.setBackground(background(0xff2a394b,12));b.setOnClickListener(click);return b;}
     private Button button(String t,View.OnClickListener click){Button b=makeButton(t,click);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));b.setMinHeight(dp(44));page.addView(b,lp);return b;}
+    private Button toolButton(LinearLayout parent,String name,View.OnClickListener click){
+        Button b=makeButton(name,click);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.setMargins(0,dp(4),0,dp(4));parent.addView(b,lp);return b;
+    }
+    private void liveSettings(){
+        try{
+            TradingSettings original=Store.loadLiveDraft(this);boolean editable=!LiveService.isBusy();
+            LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(18),dp(6),dp(18),dp(10));
+            ScrollView sc=new ScrollView(this);sc.addView(content);
+            content.addView(label(editable?"Instellingen gelden bij de volgende expliciete live-start.":"Alleen lezen • stop de service alleen wanneer je de posities veilig zelf kunt bewaken.",13,AMBER));
+            String[] names={"Max. gelijktijdige posities (1–15)","Gepland risico per trade % (0,1–1)","Dagverliesgrens % (0,5–5)","Max. eigen kapitaal % (1–100)","Max. per coin % (1–25)","Momentumdrempel % (0,2–3)","Min. 24-uursvolume EUR (100.000+)","Max. spread % (0,05–0,5)","Cooldown na exit in minuten (1–60)"};
+            double[] values={original.maxPositions,original.riskPct,original.dayLossPct,original.totalPct,original.coinPct,original.momentumPct,original.minimumVolume,original.spreadPct,original.cooldownMinutes};
+            EditText[] fields=new EditText[names.length];
+            for(int i=0;i<names.length;i++){fields[i]=field(content,names[i],false,true);fields[i].setText(BigDecimal.valueOf(values[i]).stripTrailingZeros().toPlainString());fields[i].setEnabled(editable);}
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Live Settings").setView(sc).setNegativeButton("Sluiten",null).setPositiveButton("Opslaan",null).create();
+            dialog.show();dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(editable);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                try{
+                    double[] x=new double[fields.length];for(int i=0;i<x.length;i++)x[i]=Double.parseDouble(fields[i].getText().toString().trim().replace(',','.'));
+                    if(x[0]!=Math.rint(x[0])||x[8]!=Math.rint(x[8]))throw new IllegalArgumentException();
+                    final TradingSettings chosen=new TradingSettings("Custom",(int)x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],(int)x[8],true);
+                    Runnable save=()->{
+                        if(!LiveService.beginBudgetEdit()){Toast.makeText(this,"Service actief; instellingen niet gewijzigd",Toast.LENGTH_LONG).show();return;}
+                        try{if(!Store.saveLiveDraft(this,chosen))throw new IllegalStateException();dialog.dismiss();render();}
+                        catch(Exception ex){Toast.makeText(this,"Instellingen niet opgeslagen",Toast.LENGTH_LONG).show();}
+                        finally{LiveService.endBudgetEdit();}
+                    };
+                    if(chosen.totalPct>80&&chosen.totalPct>original.totalPct)new AlertDialog.Builder(this).setTitle("Cashreserve verlagen?").setMessage("Meer kapitaal blootgesteld aan koersrisico. Er wordt niet automatisch gehandeld.").setNegativeButton("Annuleren",null).setPositiveButton("Bevestigen",(d,w)->save.run()).show();
+                    else save.run();
+                }catch(Exception e){Toast.makeText(this,"Controleer de toegestane grenzen",Toast.LENGTH_LONG).show();}
+            });
+        }catch(Exception e){Toast.makeText(this,"Live instellingen niet beschikbaar",Toast.LENGTH_LONG).show();}
+    }
+    private void showScanner(){
+        Map<String,String> data=LiveService.running?LiveService.scanDetails:Collections.emptyMap();
+        LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(12),dp(8),dp(12),dp(8));
+        content.addView(label("5/15/60 min vanaf live-start • 24u-omzet Δ5m is een volume-indicatie, geen werkelijk 5m-volume.",12,MUTED));
+        EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Zoek coin (bijv. ICNT)");content.addView(search);
+        ScrollView sc=new ScrollView(this);LinearLayout rows=new LinearLayout(this);rows.setOrientation(1);sc.addView(rows);content.addView(sc,new LinearLayout.LayoutParams(-1,dp(360)));
+        Runnable display=()->{rows.removeAllViews();String query=search.getText().toString().trim().toUpperCase(Locale.ROOT);
+            if(data.isEmpty())rows.addView(label("Geen actuele scanresultaten • wacht op volgende cyclus",14,MUTED));
+            else {int shown=0;for(Map.Entry<String,String> item:data.entrySet())if(item.getKey().contains(query)&&(query.length()>0||shown<40)){shown++;
+                TextView r=label(item.getKey()+"\n"+item.getValue(),13,WHITE);r.setOnClickListener(v->openMarket(item.getKey()));rows.addView(r);
+            }
+            if(query.isEmpty()&&data.size()>40)rows.addView(label("Top 40 weergegeven • zoek specifiek in alle "+data.size()+" markten",12,MUTED));}
+        };
+        search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){display.run();}public void afterTextChanged(android.text.Editable e){}});
+        display.run();new AlertDialog.Builder(this).setTitle("Marktscanner • momentopname").setView(content).setPositiveButton("Sluiten",null).show();
+    }
+    private void showLearning(){
+        try{LiveCore.State s=LiveStore.load(this);TradeLearner.Stats stats=s==null?new TradeLearner.Stats():s.learner.overall();
+            String summary="Bevestigde volledig gesloten trades: "+stats.count+"\nWinnende trades: "+stats.wins+"\nNetto resultaat leerhistorie: "+euro.format(stats.pnl)
+                +"\nMinimum 20 per vergelijkbare groep. Recentere resultaten wegen zwaarder. Alleen rangorde; nooit risicolimieten verhogen.\n\n"
+                +(LiveService.running?LiveService.shadowSummary+"\n"+LiveService.rotation:"Shadow paper: service uit")+"\n\nShadow paper is een hypothesevergelijking over 15 minuten (inclusief aangenomen kosten), geen handelsresultaat.";
+            new AlertDialog.Builder(this).setTitle("AI analyse").setMessage(summary).setPositiveButton("Sluiten",null).show();
+        }catch(Exception e){Toast.makeText(this,"Leerhistorie niet beschikbaar",Toast.LENGTH_LONG).show();}
+    }
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(refresh);handler.post(refresh);}
     private void setScreenshotsAllowed(boolean allowed){
         screenshotsAllowed=allowed;
@@ -161,25 +234,27 @@ public final class LiveActivity extends Activity {
             else account.setText(accountStatus);setup.setEnabled(!busy&&!LiveService.isBusy()&&s==null);check.setEnabled(!busy&&!LiveService.isBusy());
             budgetButton.setEnabled(!busy&&!LiveService.isBusy()&&s!=null&&s.pending==null&&s.positions.isEmpty()&&!s.blocked);
             budgetHint.setText(s==null?"Stel eerst de live-koppeling in.":s.blocked?"Controleer de live-blokkade voordat je het budget wijzigt.":s.pending!=null||!s.positions.isEmpty()?"Wacht op de afwikkeling van alle botposities en orders; laat exitbewaking actief.":LiveService.isBusy()?"Stop de live-service pas wanneer alle botposities en orders zijn afgewikkeld.":"Stel het totale toegewezen botbudget en je maximumorderbedrag in. Geen geldtransfer of automatische herstart.");
-            start.setEnabled(!busy&&!LiveService.isBusy()&&s!=null);unlock.setEnabled(!busy&&!LiveService.isBusy()&&s!=null&&s.blocked&&s.pending==null);pause.setEnabled(LiveService.running);stop.setEnabled(LiveService.running);for(Button b:new Button[]{setup,budgetButton,check,start,unlock,pause,stop})b.setAlpha(b.isEnabled()?1f:.43f);
-            if(s==null){if(!listingsKey.isEmpty()){positions.removeAllViews();events.removeAllViews();listingsKey="";}summary.setText("Nog geen budget of orders");equityView.setText("—");pnlView.setText("—");trend=Collections.emptyList();updateChart();return;}
+            start.setVisibility(live?View.GONE:View.VISIBLE);pause.setVisibility(live?View.VISIBLE:View.GONE);stop.setVisibility(live?View.VISIBLE:View.GONE);start.setEnabled(!busy&&!LiveService.isBusy()&&s!=null);unlock.setEnabled(!busy&&!LiveService.isBusy()&&s!=null&&s.blocked&&s.pending==null);pause.setEnabled(LiveService.running);stop.setEnabled(LiveService.running);for(Button b:new Button[]{setup,budgetButton,check,start,unlock,pause,stop})b.setAlpha(b.isEnabled()?1f:.43f);
+            if(s==null){toolsPanel.setVisibility(View.VISIBLE);if(!listingsKey.isEmpty()){positions.removeAllViews();dustPositions.removeAllViews();events.removeAllViews();listingsKey="";}summary.setText("Nog geen budget of orders");equityView.setText("—");pnlView.setText("—");trend=Collections.emptyList();updateChart();return;}
             BigDecimal change=s.equity().subtract(s.budget);equityView.setText(euro.format(s.equity()));pnlView.setText((change.signum()>=0?"+":"")+euro.format(change)+" totaal t.o.v. botbudget");pnlView.setTextColor(change.signum()>=0?GREEN:RED);
             if(lastTrendRead!=s.lastUpdate){trend=LiveTrend.read(this,s.account);lastTrendRead=s.lastUpdate;updateChart();}
             TradingSettings liveSettings=Store.loadLiveDraft(this);
             LiveCore.Capital capital=new LiveCore.Capital(s,liveSettings,usable?snapshot.eur:null);
+            cashCard.setText("Botkas\n"+euro.format(capital.cash));investedCard.setText("Positiewaarde\n"+euro.format(capital.marked));ordersHeader.setText("Open botposities ("+s.positions.size()+")");
             summary.setText("Toegewezen: "+euro.format(s.budget)+" · max. order "+euro.format(s.maxOrder)
-                +"\nBotkas: "+euro.format(capital.cash)+" · gerealiseerd "+euro.format(s.realized)
-                +"\nGeïnvesteerd (aankoopkosten): "+euro.format(capital.invested)+" · huidige positiewaarde: "+euro.format(capital.marked)
+                +"\nGerealiseerd "+euro.format(s.realized)
+                +"\nAankoopkosten "+euro.format(capital.invested)
                 +"\nTotale allocatielimiet ("+DisplayFormat.number(BigDecimal.valueOf(liveSettings.totalPct))+"%): "+euro.format(capital.ceiling)
                 +"\nVrije allocatieruimte: "+euro.format(capital.headroom)
                 +"\nRuimte voor aankopen* (vóór order- en risicolimieten): "+(usable?euro.format(capital.spendable):"onbekend")
                 +"\n*Geen kooptoestemming; overige veiligheidscontroles blijven gelden."
                 +(s.pending==null?"":"\nOrder in afwikkeling: "+s.pending.market+(s.pending.buy?" · max. koopreservering (incl. buffer) "+euro.format(capital.pendingBuy):" · verkoop") )
-                +"\nLeermodel: "+s.learner.outcomes.size()+" volledig gesloten liveposities (min. 20 per vergelijkbare groep)"
+                
                 +"\nBotwaarde (laatste markering): "+euro.format(s.equity())+(s.blocked?"\nGEBLOKKEERD • controle nodig":""));
             String key=s.lastUpdate+":"+s.cash+":"+s.realized+":"+(s.pending==null?"":s.pending.id)+":"+s.events.hashCode()+":"+s.positions.size();
-            if(!key.equals(listingsKey)){listingsKey=key;positions.removeAllViews();events.removeAllViews();
-            for(LiveCore.Position p:s.positions.values()){BigDecimal value=p.qty.multiply(p.last),profit=value.subtract(p.cost);TextView positionLabel=label(p.market+" • "+(profit.signum()>=0?"+":"")+euro.format(profit)+"\nWaarde "+euro.format(value)+" · inleg "+euro.format(p.cost)+"\nAantal "+DisplayFormat.number(p.qty)+" · stop "+DisplayFormat.number(p.stop)+" · doel "+DisplayFormat.number(p.target)+" "+p.exit+(p.dust?" • rest onder marktminimum":""),14,profit.signum()>=0?GREEN:RED);positionLabel.setOnClickListener(v->openMarket(p.market));positionLabel.setContentDescription("Marktgrafiek "+p.market+". "+positionLabel.getText());positions.addView(positionLabel);}
+            if(!key.equals(listingsKey)){listingsKey=key;positions.removeAllViews();dustPositions.removeAllViews();events.removeAllViews();
+            dustPositions.setVisibility(View.GONE);
+            for(LiveCore.Position p:s.positions.values()){BigDecimal value=p.qty.multiply(p.last),profit=value.subtract(p.cost);TextView positionLabel=label(p.market+" • "+(profit.signum()>=0?"+":"")+euro.format(profit)+"\nWaarde "+euro.format(value)+" · inleg "+euro.format(p.cost)+"\nAantal "+DisplayFormat.number(p.qty)+" · stop "+DisplayFormat.number(p.stop)+" · doel "+DisplayFormat.number(p.target)+" "+p.exit+(p.trimmed?" • deelwinst genomen":"")+(p.dust?" • rest onder marktminimum":""),14,profit.signum()>=0?GREEN:RED);positionLabel.setOnClickListener(v->openMarket(p.market));positionLabel.setContentDescription("Marktgrafiek "+p.market+". "+positionLabel.getText());if(p.dust){if(dustPositions.getVisibility()!=View.VISIBLE){dustPositions.setVisibility(View.VISIBLE);dustPositions.addView(label("Restposities onder marktminimum",15,AMBER));}dustPositions.addView(positionLabel);}else positions.addView(positionLabel);}
             if(s.positions.isEmpty())positions.addView(label("Geen botposities",14,MUTED));
             if(s.pending!=null)events.addView(label("ORDER IN CONTROLE • "+s.pending.market+" • "+(s.pending.buy?"KOOP":"VERKOOP")+" • "+DisplayFormat.number(s.pending.qty)+" • nog niet bevestigd",14,AMBER));
             if(s.events.isEmpty())events.addView(label("Nog geen bevestigde transacties",14,MUTED));

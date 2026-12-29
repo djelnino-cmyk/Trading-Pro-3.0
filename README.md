@@ -1,3 +1,12 @@
+# Trading Pro 3.0 — v0.14 Adaptive Intelligence (test branch)
+
+- Live dashboard: compacte portefeuille/cash/positievelden, directe Settings (alleen bewerkbaar bij gestopte service), scanner, AI-analyse, inklapbare diagnostiek en beheer. Restposities apart. Koopstop en servicecontrole blijven zichtbaar.
+- Scan: 5/15/60-minuten momentum uit werkelijk geobserveerde publieke quotes, met opbouw vanaf iedere sessie. Uitbraak boven lokaal 5-minutenhoogtepunt en verandering van rollende 24u-omzet; dit is een indicatie en geen werkelijk intervalvolume. Geen extra API-calls voor de scanner. De bestaande harde momentum-, spread-, volume- en veiligheidseisen blijven ongewijzigd.
+- Geldige kandidaten gerangschikt op momentum, uitbraak en begrensde recente leeruitkomsten; volgende kandidaat wordt getest als de eerste niet in de limieten past. Maximaal drie aankoop-marktregelopvragingen per scan, bij API-fout geen fallback-order. Rotatie alleen als zichtbare observatie, geen automatische verkopen om te roteren.
+- Leerhistorie v0.13 blijft bruikbaar; recency (halfwaardetijd 30 dagen), markt, momentumband en contextgroepen met minimaal 20 observaties. Bounded ranking 0,8–1,2. Geen automatische wijziging van ordergrootte of risico. Matched 15-minuten shadow-paper vergelijking tussen baseline en adaptief (indicatieve spread, fee en slippage), sessiegebonden, geen echte/paper account orders en geen training op verzonnen P&L.
+- Winst: één gedeeltelijke winstname van maximaal 40% bij ten minste 8% gemarkeerde winst én sterk kort momentum, alleen als beide delen boven het marktminimum blijven. Een bevestigde deeluitvoering wordt bijgehouden; het restant blijft bewaakt. Verplichte exits, hard stop, dagverlies en trailing stop blijven voorrang houden. Geen nieuwe trim tijdens koopstop.
+- Bestaande journal versie/pakketnaam behouden; aanvullende velden optioneel, geen reset. Geen echte testorders of signingmateriaal in repository. Pure Java tests lokaal; Android/JSON-regressie en APK-build via CI. Geen bewezen winstgevendheid en geen device-test.
+
 # Trading Pro 3.0 — v0.13 (experimental source branch)
 ## v0.13 — Langer winsttrades vasthouden en leren van live resultaten
 - Bij sterk, vers, doorlopend momentum kan het koersdoel in grotere stappen (4% van instap in plaats van 2,5%) worden verhoogd tot maximaal 20% boven de instap. Zonder sterk momentum blijft de take-profit gelden. Stop-loss, trailing stop die nooit daalt, dagverlies en reeds vastgezette uitstap hebben altijd voorrang.

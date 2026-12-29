@@ -2,7 +2,7 @@ package nl.bitvavotradingpro.paper;
 
 import java.util.*;
 
-/** On-device, bounded online learning from fully closed paper positions only.
+/** On-device, bounded online learning from fully closed positions, with isolated paper and live journals.
  * Never changes the candidate filter, leverage, risk, sizing or exit rules.
  */
 public final class TradeLearner {
@@ -47,6 +47,21 @@ public final class TradeLearner {
         Stats s=new Stats();
         for(Outcome x:outcomes)if(x.shortSide==shortSide&&x.leverage==leverage&&x.strategy.equals(strategy)&&band(x.momentum)==band(momentum))s.add(x);
         return s;
+    }
+    /** Live only: preserve legacy outcomes, add recent regime context. Ranking, never sizing. */
+    public double adaptiveMultiplier(String market,double momentum,String baseStrategy,String regime,long now){
+        if(!adaptive)return 1;
+        double[] sum=new double[3],weight=new double[3];int[] count=new int[3];
+        for(Outcome x:outcomes){
+            if(x.closed>now||x.shortSide||x.leverage!=1||!(x.strategy.equals(baseStrategy)||x.strategy.startsWith(baseStrategy+"|regime=")))continue;
+            double w=Math.pow(.5,Math.max(0,now-x.closed)/(30d*86400000d));
+            double r=Math.max(-.15,Math.min(.15,x.pnl/x.cost));
+            boolean[] match={market.equals(x.market),band(momentum)==band(x.momentum),x.strategy.equals(baseStrategy+"|regime="+regime)};
+            for(int i=0;i<match.length;i++)if(match[i]){count[i]++;sum[i]+=w*r;weight[i]+=w;}
+        }
+        double score=1;
+        for(int i=0;i<3;i++)if(count[i]>=MIN_GROUP)score+=1.5*sum[i]/(weight[i]+20);
+        return Math.max(.80,Math.min(1.20,score));
     }
     public double multiplier(String market,double momentum,boolean shortSide,int leverage,String strategy){
         if(!adaptive)return 1;

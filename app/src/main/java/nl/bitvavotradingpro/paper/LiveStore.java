@@ -22,7 +22,7 @@ final class LiveStore {
                 !LiveCore.pos(p.target)||!LiveCore.pos(p.high)||!LiveCore.pos(p.last)||s.positions.put(m,p)!=null)throw new JSONException("Invalid live position");
             p.exit=a.getString("exit");p.trailDistance=a.has("trailDistance")?a.getDouble("trailDistance"):0;
             if(!Double.isFinite(p.trailDistance)||(p.trailDistance!=0&&(p.trailDistance<.02||p.trailDistance>.04)))throw new JSONException("Invalid trailing distance");
-            p.dust=a.optBoolean("dust",false);
+            p.dust=a.optBoolean("dust",false);p.trimmed=a.optBoolean("trimmed",false);
             p.learningStrategy=a.optString("learningStrategy","");
             if(!p.learningStrategy.isEmpty()){
                 p.learningMomentum=a.getDouble("learningMomentum");p.learningCost=d(a,"learningCost");p.learningPnl=d(a,"learningPnl");
@@ -50,7 +50,7 @@ final class LiveStore {
             .put("status",s.status).put("halted",s.halted).put("blocked",s.blocked).put("lastUpdate",s.lastUpdate);
         JSONArray ps=new JSONArray();for(LiveCore.Position p:s.positions.values())ps.put(new JSONObject().put("market",p.market).put("qty",p.qty.toPlainString())
             .put("cost",p.cost.toPlainString()).put("entry",p.entry.toPlainString()).put("stop",p.stop.toPlainString()).put("target",p.target.toPlainString())
-            .put("high",p.high.toPlainString()).put("last",p.last.toPlainString()).put("exit",p.exit).put("trailDistance",p.trailDistance).put("dust",p.dust).put("learningStrategy",p.learningStrategy).put("learningMomentum",p.learningMomentum).put("learningCost",p.learningCost.toPlainString()).put("learningPnl",p.learningPnl.toPlainString()));
+            .put("high",p.high.toPlainString()).put("last",p.last.toPlainString()).put("exit",p.exit).put("trailDistance",p.trailDistance).put("dust",p.dust).put("trimmed",p.trimmed).put("learningStrategy",p.learningStrategy).put("learningMomentum",p.learningMomentum).put("learningCost",p.learningCost.toPlainString()).put("learningPnl",p.learningPnl.toPlainString()));
         j.put("positions",ps);
         JSONObject cd=new JSONObject();for(String k:s.cooldowns.keySet())cd.put(k,s.cooldowns.get(k));j.put("cooldowns",cd);
         JSONArray ev=new JSONArray();for(String event:s.events)ev.put(event);j.put("events",ev);

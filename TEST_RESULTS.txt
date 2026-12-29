@@ -188,3 +188,25 @@ PASS hard block retained
 PASS day halt retained
 PASS missing balance never permits entry
 ALL 13 CAPITAL CHECKS PASSED
+PASS 5/15/60 minute history distinct
+PASS new high and rolling turnover increase detected
+PASS scanner ranking factor bounded
+PASS history gap resets without fabricated data
+PASS nineteen results cannot rerank
+PASS existing v13 and new context outcomes learn together
+PASS historical influence decays
+PASS settings isolated
+PASS strongest invalid exchange minimum falls through to second candidate
+PASS fallback preserves maximum order including buffer
+PASS scanner explains rejected market
+PASS API error never falls through to another order
+PASS paused scanner remains read only
+PASS 40 percent partial profit sizing
+PASS no deliberate dust on partial profit
+PASS confirmed rising winner prepares one partial exit
+PASS partial fill preserves remaining trend and no premature learning
+PASS one-time trim never repeats
+PASS hard exit retains priority after trim and while paused
+PASS partial plus final net outcome learned exactly once
+PASS matched shadow comparison after costs
+ALL 21 ADAPTIVE CHECKS PASSED

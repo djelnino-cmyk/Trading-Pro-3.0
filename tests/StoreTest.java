@@ -78,7 +78,7 @@ public final class StoreTest {
         check(Store.loadLiveDraft(legacyLive).coinPct==10,"explicit lower cap is not overwritten");
         LiveCore.State liveState=new LiveCore.State("account",new java.math.BigDecimal("1000"),new java.math.BigDecimal("100"));
         LiveCore.Position livePosition=LiveStrategyTest.position("AAA-EUR","0.3","10");
-        livePosition.dust=true;livePosition.exit="Stop-loss";liveState.positions.put(livePosition.market,livePosition);
+        livePosition.dust=true;livePosition.trimmed=true;livePosition.exit="Stop-loss";liveState.positions.put(livePosition.market,livePosition);
         liveState.pending=new LiveCore.Order(java.util.UUID.randomUUID().toString(),"BBB-EUR",true,
             new java.math.BigDecimal("10"),new java.math.BigDecimal("1"),.03,"Momentum",t,true);
         livePosition.learningStrategy="live-test";livePosition.learningCost=new java.math.BigDecimal("3");livePosition.learningMomentum=.012;
@@ -86,14 +86,16 @@ public final class StoreTest {
         liveState.pending.learningStrategy="live-test";liveState.pending.learningMomentum=.025;
         liveState.learner.add(new TradeLearner.Outcome(t,"CCC-EUR","live-test","Take profit",false,1,.02,10,.5));
         LiveStore.save(legacyLive,liveState);LiveCore.State restoredLive=LiveStore.load(legacyLive);
+        check(restoredLive.positions.get("AAA-EUR").trimmed,"partial profit marker survives reload");
         check(restoredLive.learner.outcomes.size()==1&&restoredLive.learner.outcomes.get(0).pnl==.5&&restoredLive.pending.learningMomentum==.025&&restoredLive.positions.get("AAA-EUR").learningPnl.compareTo(new java.math.BigDecimal(".15"))==0,"live learning, pending metadata and partial close accumulation survive reload");
         check(restoredLive.pending.dynamic&&restoredLive.positions.get("AAA-EUR").trailDistance==.03&&restoredLive.positions.get("AAA-EUR").dust,"live dynamic position, dust and pending marker survive reload");
         org.json.JSONObject legacyJournal=new org.json.JSONObject(legacyLive.values.get("state"));
         org.json.JSONObject legacyPosition=legacyJournal.getJSONArray("positions").getJSONObject(0);
-        legacyPosition.remove("learningStrategy");legacyJournal.remove("liveLearning");legacyJournal.getJSONObject("pending").remove("learningStrategy");
+        legacyPosition.remove("trimmed");legacyPosition.remove("learningStrategy");legacyJournal.remove("liveLearning");legacyJournal.getJSONObject("pending").remove("learningStrategy");
         legacyPosition.remove("trailDistance");legacyPosition.remove("dust");legacyJournal.getJSONObject("pending").remove("dynamic");
         legacyLive.values.put("state",legacyJournal.toString());restoredLive=LiveStore.load(legacyLive);
         check(!restoredLive.pending.dynamic&&restoredLive.positions.get("AAA-EUR").trailDistance==0&&restoredLive.positions.get("AAA-EUR").stop.equals(livePosition.stop),"legacy live journal preserves stop and old policy");
+        check(!restoredLive.positions.get("AAA-EUR").trimmed,"legacy position defaults to no partial profit");
         check(restoredLive.learner.outcomes.isEmpty()&&restoredLive.positions.get("AAA-EUR").learningStrategy.isEmpty(),"legacy journal does not fabricate learning outcomes");
         System.out.println("ALL STORAGE CHECKS PASSED");
     }

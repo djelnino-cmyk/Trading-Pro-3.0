@@ -33,6 +33,8 @@ public final class LiveService extends Service {
     static volatile LiveCore.BalanceSnapshot balanceSnapshot;
     static volatile int freshMarkets,warmingMarkets,signals;
     static volatile String accountFingerprint="";
+    static volatile java.util.Map<String,String> scanDetails=Collections.emptyMap();
+    static volatile String shadowSummary="",rotation="";
     private long publicBackoff,privateBackoff;
     private static final java.util.concurrent.atomic.AtomicBoolean budgetEdit=new java.util.concurrent.atomic.AtomicBoolean(false);
     static boolean isBusy(){return running||inTick.get()||budgetEdit.get();}
@@ -61,7 +63,7 @@ public final class LiveService extends Service {
             boolean allow=!state.blocked&&!state.halted&&state.pending==null&&intent.getBooleanExtra("entries",false);
             gate.start(allow,allow?"Live gestart met toestemming":"Start in controlemodus • geen aankopen");
             accountFingerprint=state.account;lastAttempt=lastScan=scanCount=backoffUntil=ruleCheckedAt=0;ruleSample="";
-            publicBackoff=privateBackoff=0;balanceSnapshot=null;freshMarkets=warmingMarkets=signals=0;
+            publicBackoff=privateBackoff=0;balanceSnapshot=null;scanDetails=Collections.emptyMap();shadowSummary=rotation="";freshMarkets=warmingMarkets=signals=0;
             sessionActive=true;running=true;notice="Live verbinding controleren";
             if(Build.VERSION.SDK_INT>=34)startForeground(2,notification(notice),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(2,notification(notice));
             PowerManager pm=getSystemService(PowerManager.class);wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"TradingPro:liveMonitor");
@@ -87,6 +89,7 @@ public final class LiveService extends Service {
         balanceSnapshot=core.balanceSnapshot;
         if(core.ruleCheckedAt>0){ruleSample=core.ruleSample;ruleCheckedAt=core.ruleCheckedAt;}
         freshMarkets=core.freshCount;warmingMarkets=core.warmingCount;signals=core.signalCount;
+        scanDetails=Collections.unmodifiableMap(new java.util.LinkedHashMap<>(core.scanDetails));shadowSummary=core.shadowSummary;rotation=core.rotation;
     }
     private void tick(){
         if(!sessionActive||!running||!inTick.compareAndSet(false,true))return;
@@ -110,7 +113,7 @@ public final class LiveService extends Service {
                 if(sessionActive){
                     // Read-only balance may still work when public market data fails.
                     freshMarkets=warmingMarkets=signals=0;
-                    try{core.readBalances();publishDiagnostics();freshMarkets=warmingMarkets=signals=0;}
+                    try{core.readBalances();publishDiagnostics();freshMarkets=warmingMarkets=signals=0;scanDetails=Collections.emptyMap();}
                     catch(Exception balanceError){
                         if(LiveFailure.throttled(balanceError))privateBackoff=System.currentTimeMillis()+2*60_000L;
                         recordFault(gate.lastFault()+" • saldo: "+LiveFailure.describe(balanceError));
