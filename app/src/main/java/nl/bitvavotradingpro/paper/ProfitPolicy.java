@@ -8,12 +8,41 @@ final class ProfitPolicy {
     static final String VERSION="live-v17";
     // Estimated taker fee per leg; actual confirmed fees remain authoritative.
     static final double FEE=.0025, SLIP=.001, MIN_NET_RR=1.5;
-    static boolean marketAllows(TrendAnalysis.Signal btc) {
-        return btc!=null&&btc.ready&&btc.m15>0&&btc.m60>0&&btc.m240>0;
+    // Experimental breakpoints. Absent data must never be treated as a sideways market.
+    enum Market { UNKNOWN, STRESS, SELECTIVE, NORMAL }
+    static Market market(TrendAnalysis.Signal btc) {
+        if(btc==null||!btc.ready||!Double.isFinite(btc.m15)||!Double.isFinite(btc.m60)
+                ||!Double.isFinite(btc.m240))return Market.UNKNOWN;
+        if(btc.m15<=-.015||btc.m60<=-.03||btc.m240<=-.05)return Market.STRESS;
+        return btc.m15>0&&btc.m60>0&&btc.m240>0?Market.NORMAL:Market.SELECTIVE;
     }
     static boolean relativeAllows(String market,TrendAnalysis.Signal coin,TrendAnalysis.Signal btc){
-        return marketAllows(btc)&&coin!=null&&coin.ready&&coin.bullish&&
-            LiveCore.relativeStrengthAllows(market,coin.m60,btc.m60);
+        if(coin==null||!coin.ready||!coin.bullish)return false;
+        switch(market(btc)){
+            case NORMAL:return LiveCore.relativeStrengthAllows(market,coin.m60,btc.m60);
+            case SELECTIVE:
+                return !"BTC-EUR".equals(market)&&coin.m5>0&&coin.m15>=.005&&coin.m60>=.015
+                    &&coin.m240>0&&coin.m60-btc.m60>=.01;
+            default:return false;
+        }
+    }
+    static String btcStatus(TrendAnalysis.Signal b){
+        String prefix=market(b)==Market.STRESS?"BTC koopstop":market(b)==Market.SELECTIVE?"BTC blokkeert aankoop · alleen proef (niet alle trends positief)":"BTC positief";
+        return prefix+" · "+window("15m",b.m15,-.015)+" · "+window("1u",b.m60,-.03)+" · "+window("4u",b.m240,-.05);
+    }
+    private static String window(String label,double move,double limit){
+        return label+" "+AdaptiveScanner.percent(move)+(move<=limit?" (grens "+AdaptiveScanner.percent(limit)+")":"");
+    }
+    static String rejection(String name,TrendAnalysis.Signal coin,TrendAnalysis.Signal btc){
+        if(market(btc)==Market.SELECTIVE){
+            if("BTC-EUR".equals(name))return "Selectief: uitsluitend altcoins";
+            if(coin.m5<=0)return "Altcoin 5m niet positief";
+            if(coin.m15<.005)return "Altcoin 15m onder +0,50%";
+            if(coin.m60<.015)return "Altcoin 1u onder +1,50%";
+            if(coin.m240<=0)return "Altcoin 4u niet positief";
+            return "Voorsprong op BTC 1u onder 1 procentpunt";
+        }
+        return "Voorsprong op BTC 1u onder 0,20 procentpunt";
     }
     static boolean steady(Deque<Engine.Quote> h, Engine.Quote q){
         if(h==null||h.size()<8||h.peekLast().timestamp!=q.timestamp||

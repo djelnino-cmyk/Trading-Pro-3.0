@@ -54,7 +54,7 @@ final class LiveCore {
     }
     static final class Order {
         final String id,market,reason;final boolean buy;final BigDecimal qty,price;final double distance;final boolean dynamic;
-        double learningMomentum; String learningStrategy="";
+        double learningMomentum; String learningStrategy="", originVersion="";
         final long created;
         Order(String id,String market,boolean buy,BigDecimal qty,BigDecimal price,double distance,String reason,long created){
             this(id,market,buy,qty,price,distance,reason,created,false);
@@ -81,6 +81,20 @@ final class LiveCore {
     static final class Position {
         final String market;BigDecimal qty,cost,entry,stop,target,high,last;String exit="";double trailDistance;boolean dust,trimmed;
         String learningStrategy=""; double learningMomentum; BigDecimal learningCost=ZERO, learningPnl=ZERO;
+        long confirmedAt;
+        String originVersion="", entryReason="";
+        BigDecimal feesEur=ZERO,feesBase=ZERO,netConfirmed=ZERO;
+        void addFee(Execution x){
+            if("EUR".equals(x.feeCurrency))feesEur=feesEur.add(x.fee);
+            else feesBase=feesBase.add(x.fee);
+        }
+        String entryInfo(){
+            return "Instap "+stamp(confirmedAt)+" · versie "+known(originVersion)+" · "+known(entryReason);
+        }
+        String totalFees(){
+            if(confirmedAt==0)return "onbekend";
+            return "€"+exact(feesEur)+" + "+market.substring(0,market.length()-4)+" "+exact(feesBase);
+        }
         Position(String market,BigDecimal qty,BigDecimal cost,BigDecimal entry,BigDecimal stop,BigDecimal target,BigDecimal high,BigDecimal last){
             this.market=market;this.qty=qty;this.cost=cost;this.entry=entry;this.stop=stop;this.target=target;this.high=high;this.last=last;
         }
@@ -118,11 +132,24 @@ final class LiveCore {
     private final State state;private final Broker broker;private final Journal journal;private final TradingSettings settings;
     private final Map<String,Deque<Engine.Quote>> history=new HashMap<>();
     private boolean failed=false;
+    // Audit only. A pending order retains the submitting build across app updates.
+    String appVersion="";
+    private static String known(String value){return value==null||value.isEmpty()?"onbekend":value;}
+    private static String stamp(long time){
+        if(time<=0)return "onbekend";
+        return java.time.Instant.ofEpochMilli(time).atZone(Engine.ZONE)
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss XXX",Locale.ROOT));
+    }
+    private static String exact(BigDecimal n){return n.stripTrailingZeros().toPlainString().replace('.',',');}
+    private static String confirmation(Execution x,long now){
+        return "Bevestigd "+stamp(now)+" · kosten "+x.feeCurrency+" "+exact(x.fee);
+    }
     interface TrendSource { TrendAnalysis.Signal fetch(String market,long now)throws Exception; }
     private final TrendSource trendSource;
     private static final class CachedTrend {final TrendAnalysis.Signal signal;final long at;CachedTrend(TrendAnalysis.Signal signal,long at){this.signal=signal;this.at=at;}}
     private final Map<String,CachedTrend> trends=new HashMap<>();
     private long nextTrendRead;
+    final AltTrial trial=new AltTrial();
     private final AdaptiveScanner scanner=new AdaptiveScanner();
     private final AdaptiveScanner.Shadow shadow=new AdaptiveScanner.Shadow();
     Map<String,String> scanDetails=Collections.emptyMap();
@@ -174,7 +201,7 @@ final class LiveCore {
     private void submit(Order o,BooleanSupplier stillAllowed)throws Exception{
         if(!stillAllowed.getAsBoolean())return;
         if(state.pending!=null)throw new IllegalStateException("Pending order");
-        state.pending=o;state.status="Order voorbereid: "+o.market;
+        o.originVersion=appVersion;state.pending=o;state.status="Order voorbereid: "+o.market;
         save(); // Durable intent BEFORE any network submission. Never re-send this ID.
         if(!stillAllowed.getAsBoolean()){
             state.pending=null;note("Order niet verstuurd; noodstop actief");return;
@@ -192,7 +219,7 @@ final class LiveCore {
         if(x.fee.signum()<0||x.qty.signum()<0||x.quote.signum()<0||x.qty.compareTo(o.qty)>0||x.qty.signum()==0&&x.quote.signum()!=0||x.qty.signum()>0&&x.quote.signum()==0){
             state.blocked=true;note("Onverwachte uitvoeringsgegevens");return;
         }
-        if(x.qty.signum()==0){state.pending=null;state.cooldowns.put(o.market,now+settings.cooldownMillis());state.event(o.market+" • geen uitvoering");note("Order zonder uitvoering; niet herhaald");return;}
+        if(x.qty.signum()==0){state.pending=null;state.cooldowns.put(o.market,now+settings.cooldownMillis());state.event(o.market+" • geen uitvoering · "+stamp(now)+" · "+o.reason);note("Order zonder uitvoering; niet herhaald");return;}
         boolean eur="EUR".equals(x.feeCurrency),base=o.base().equals(x.feeCurrency);
         if(!eur&&!base){state.blocked=true;note("Onbekende fee-munt; controleer order");return;}
         // Validate IOC limit price using actual aggregate fills; exchange rounds quote.
@@ -208,10 +235,13 @@ final class LiveCore {
             state.positions.put(o.market,new Position(o.market,qty,cost,entry,entry.multiply(d(1-o.distance)),
                 entry.multiply(d(1+(o.dynamic?Math.max(.05,2.5*o.distance):2*o.distance))),entry,entry));
             Position bought=state.positions.get(o.market);
+            bought.confirmedAt=now;bought.originVersion=o.originVersion;bought.entryReason=o.reason;
+            bought.addFee(x);
             if(o.dynamic)bought.trailDistance=Math.max(.02,Math.min(.04,o.distance));
             if(!o.learningStrategy.isEmpty()){bought.learningStrategy=o.learningStrategy;bought.learningMomentum=o.learningMomentum;bought.learningCost=cost;}
             if(state.cash.signum()<0||cost.compareTo(state.maxOrder)>0)state.blocked=true;
-            state.event("KOOP "+o.market+" • "+cost.toPlainString()+" EUR • bevestigd");
+            state.event("KOOP "+o.market+" • "+cost.toPlainString()+" EUR\n"+confirmation(x,now)
+                +" · versie "+known(o.originVersion)+" · "+o.reason);
         }else{
             Position p=state.positions.get(o.market);
             BigDecimal qty=x.qty.add(base?x.fee:ZERO), returned=x.quote.subtract(eur?x.fee:ZERO);
@@ -219,6 +249,7 @@ final class LiveCore {
             BigDecimal cost=p.cost.multiply(qty).divide(p.qty,MC);
             state.cash=state.cash.add(returned);state.realized=state.realized.add(returned.subtract(cost));
             p.qty=p.qty.subtract(qty);p.cost=p.cost.subtract(cost);
+            p.addFee(x);p.netConfirmed=p.netConfirmed.add(returned.subtract(cost));
             if(!p.learningStrategy.isEmpty())p.learningPnl=p.learningPnl.add(returned.subtract(cost));
             if(p.qty.signum()==0){
                 if(!p.learningStrategy.isEmpty()&&pos(p.learningCost)){
@@ -235,7 +266,14 @@ final class LiveCore {
                 if(TRIM.equals(o.reason)){p.trimmed=true;}else{p.exit=o.reason;}
                 p.dust=false;
             }
-            state.event("VERKOOP "+o.market+" • "+returned.toPlainString()+" EUR • resultaat "+returned.subtract(cost).setScale(2,RoundingMode.HALF_UP));
+            BigDecimal cumulative=p.confirmedAt>0?p.netConfirmed:
+                !p.learningStrategy.isEmpty()&&pos(p.learningCost)?p.learningPnl:null;
+            String total=cumulative==null?"onbekend":"€"+exact(cumulative.setScale(2,RoundingMode.HALF_UP));
+            String summary=p.qty.signum()==0?"Gesloten · netto hele positie "+total+" · kosten totaal "+p.totalFees()
+                :"Deelverkoop · netto tot nu toe "+total+" · restant "+exact(p.qty);
+            state.event("VERKOOP "+o.market+" • "+returned.toPlainString()+" EUR • resultaat "
+                +returned.subtract(cost).setScale(2,RoundingMode.HALF_UP)+"\n"+confirmation(x,now)
+                +" · "+o.reason+"\n"+p.entryInfo()+"\n"+summary);
         }
         state.pending=null;
         note(state.blocked?"Order verwerkt; controle vereist, nieuwe orders geblokkeerd":"Order bevestigd en volledig verwerkt");
@@ -293,13 +331,14 @@ final class LiveCore {
         return r.valid(qty,price)&&!belowMinimum(remainder,price,r)?qty:ZERO;
     }
     void step(Collection<Engine.Quote> quotes,long now,BooleanSupplier entries,BooleanSupplier active)throws Exception{
+        long started=System.nanoTime();
         resumeReady=false;freshCount=0;warmingCount=0;signalCount=0;lastFailure=null;stage="Veiligheidscontrole";scanDetails=Collections.emptyMap();rotation="Geen rotatievoorstel";
         if(failed)throw new IllegalStateException("Live journal fault");
         if(state.pending!=null){balanceSnapshot=null;reconcile(now);return;} // At most one outstanding request; never replay POST.
         if(state.blocked){readBalances();note("Live geblokkeerd • controle en handmatige afstemming nodig");return;}
         if(!active.getAsBoolean())return;
         Map<String,Engine.Quote> fresh=new HashMap<>();for(Engine.Quote q:quotes)if(q.valid(now)&&q.market.matches("[A-Z0-9]+-EUR"))fresh.put(q.market,q);
-        freshCount=fresh.size();scanner.update(fresh.values());state.review.update(fresh,now);trends.entrySet().removeIf(x->now-x.getValue().at>10*60_000L);
+        trial.update(fresh,now);freshCount=fresh.size();scanner.update(fresh.values());state.review.update(fresh,now);trends.entrySet().removeIf(x->now-x.getValue().at>10*60_000L);
         Map<String,Balance> balances=readBalances();boolean all=true;
         if(fresh.isEmpty()){note("Geen verse markten • geen orders");return;}
         Balance eur=bal(balances,"EUR");
@@ -411,7 +450,8 @@ final class LiveCore {
                 rotation="Observatie: "+weakest.market+" onder instap · kandidaat "+ranked.get(0).quote.market+" · geen automatische rotatie";
         }
         history.keySet().retainAll(fresh.keySet());state.cooldowns.entrySet().removeIf(x->x.getValue()<=now);
-        if(!entries.getAsBoolean()||state.halted||!all||state.positions.size()>=settings.maxPositions||ranked.isEmpty()){note(state.halted?"Dagstop actief":!entries.getAsBoolean()?"Geen nieuwe aankopen; exitbewaking actief":!all?"Niet alle botposities hebben verse koersen":state.positions.size()>=settings.maxPositions?"Maximum aantal posities bereikt":warmingCount>0?"Wacht op momentum / voldoende meetgeschiedenis":"Wacht op geldig signaal • momentum, spread, volume of bestaand bezit");return;}
+        boolean observeOnly=!entries.getAsBoolean();
+        if((observeOnly&&trendSource==null)||state.halted||!all||state.positions.size()>=settings.maxPositions||ranked.isEmpty()){note(state.halted?"Dagstop actief":!entries.getAsBoolean()?"Geen nieuwe aankopen; exitbewaking actief":!all?"Niet alle botposities hebben verse koersen":state.positions.size()>=settings.maxPositions?"Maximum aantal posities bereikt":warmingCount>0?"Wacht op momentum / voldoende meetgeschiedenis":"Wacht op geldig signaal • momentum, spread, volume of bestaand bezit");return;}
         // Preserve the allocation cap and all risk limits; classify the reason before fetching rules.
         Capital capital=new Capital(state,settings,eur);
         BigDecimal equity=state.equity().min(state.budget);
@@ -419,11 +459,12 @@ final class LiveCore {
         if(capital.headroom.signum()<=0){note("Totale allocatielimiet bereikt • wacht op verkoop of herstel van botwaarde");return;}
         // Real exchange validation is bounded: at most three candidate rule reads per scan.
         // An API/JSON failure propagates and stops entries; only ordinary invalid size/status falls through.
-        int queries=0;long started=System.nanoTime();
+        int queries=0;
         TrendAnalysis.Signal btcTrend=null;
+        boolean selective=false;
         if(trendSource!=null){
             Engine.Quote benchmark=fresh.get("BTC-EUR");
-            if(benchmark==null){note("Marktfilter: geen verse BTC koers");return;}
+            if(benchmark==null){note("Marktfilter: BTC-koers ontbreekt, is ongeldig of verouderd");return;}
             CachedTrend btc=trends.get("BTC-EUR");
             if(btc==null||now/TrendAnalysis.BAR!=btc.at/TrendAnalysis.BAR){
                 if(now<nextTrendRead){note("Marktfilter: wacht op BTC candles");return;}
@@ -431,14 +472,23 @@ final class LiveCore {
                 btc=new CachedTrend(trendSource.fetch("BTC-EUR",now),now);trends.put("BTC-EUR",btc);
             }
             btcTrend=btc.signal;
-            if(!ProfitPolicy.marketAllows(btcTrend)){note("Marktfilter: BTC trend niet bevestigd");return;}
+            switch(ProfitPolicy.market(btcTrend)){
+                case UNKNOWN:note("BTC-data ontbreken · "+(btcTrend==null?"geen signaal":btcTrend.ready?"ongeldige trendwaarde":btcTrend.reason));return;
+                case STRESS:note(ProfitPolicy.btcStatus(btcTrend));return;
+                case SELECTIVE:selective=true;break;
+                default:break;
+            }
         }
+        if(observeOnly&&!selective){note("Koopstop • exitbewaking actief");return;}
         for(AdaptiveScanner.Candidate candidate:ranked){
-            if(queries>=3||!active.getAsBoolean()||!entries.getAsBoolean())break;
+            if(queries>=3||!active.getAsBoolean()||(!selective&&!entries.getAsBoolean()))break;
             Engine.Quote best=candidate.quote;double bestMomentum=candidate.momentum,bestDistance=candidate.distance;
             BigDecimal allowed=capital.allowed(state,settings,best,bestMomentum,bestDistance);
             if(allowed.signum()<=0||allowed.compareTo(d(best.minOrder).multiply(BigDecimal.ONE.add(FEE_BUFFER)))<0){
                 details.put(best.market,detail(candidate.metrics,"Cash/allocatie onder minimum"));continue;
+            }
+            if(selective&&("BTC-EUR".equals(best.market)||best.spread()>.0025)){
+                details.put(best.market,detail(candidate.metrics,"Selectief: alleen altcoins met spread tot 0,25%"));continue;
             }
             if(trendSource!=null){
                 CachedTrend cached=trends.get(best.market);
@@ -450,7 +500,7 @@ final class LiveCore {
                 details.put(best.market,detail(candidate.metrics,cached.signal.summary()));
                 if(!cached.signal.ready||!cached.signal.bullish)continue;
                 if(!ProfitPolicy.relativeAllows(best.market,cached.signal,btcTrend)){
-                    details.put(best.market,detail(candidate.metrics,"Relatieve sterkte of BTC trend onvoldoende"));continue;
+                    details.put(best.market,detail(candidate.metrics,ProfitPolicy.rejection(best.market,cached.signal,btcTrend)));continue;
                 }
                 if(bestMomentum>Math.max(.025,3*cached.signal.atr)){details.put(best.market,detail(candidate.metrics,"Anti-FOMO: actuele koerssprong"));continue;}
                 bestDistance=ProfitPolicy.distance(bestDistance,cached.signal);
@@ -463,15 +513,30 @@ final class LiveCore {
             if(!pos(price)){details.put(best.market,detail(candidate.metrics,"Ongeldige koopprijs"));continue;}
             BigDecimal quote=allowed.divide(BigDecimal.ONE.add(FEE_BUFFER),MC).min(r.maxQuote);
             BigDecimal riskQty=equity.multiply(d(settings.risk())).divide(price.multiply(d(bestDistance+.022)),MC);
-            BigDecimal qty=r.quantity(quote.divide(price,MC).min(riskQty).min(d(best.askSize)));
+            BigDecimal planned=quote.divide(price,MC).min(riskQty).min(d(best.askSize));
+            // Reduce the final size after all existing constraints, including risk and depth.
+            BigDecimal qty=r.quantity(selective?planned.min(r.maxBase).multiply(d(.5)):planned);
+            if(trendSource!=null&&qty.compareTo(d(best.bidSize))>0){details.put(best.market,detail(candidate.metrics,"Te weinig volume op beste bod voor geplande positie"));continue;}
             if(!r.valid(qty,price)){details.put(best.market,detail(candidate.metrics,"Orderminimum, diepte of risicolimiet"));continue;}
             if(trendSource!=null&&!ProfitPolicy.sellableAtStop(r,qty,price,bestDistance)){details.put(best.market,detail(candidate.metrics,"Verkoopminimum bij stop niet haalbaar"));continue;}
-            if(!best.valid(now+(System.nanoTime()-started)/1_000_000L)){details.put(best.market,detail(candidate.metrics,"Koers verouderd"));break;}
+            long decisionTime=now+(System.nanoTime()-started)/1_000_000L;
+            if(trendSource!=null&&(!fresh.get("BTC-EUR").valid(decisionTime)||decisionTime/TrendAnalysis.BAR!=now/TrendAnalysis.BAR)){
+                note("Wacht op verse BTC-koers en candlecontrole");return;
+            }
+            if(!best.valid(decisionTime)){details.put(best.market,detail(candidate.metrics,"Koers verouderd"));break;}
+            if(selective){
+                boolean startedTrial=trial.open(best,now);
+                String message=startedTrial?"Proef gestart • "+best.market:"Altcoinproef loopt";
+                details.put(best.market,detail(candidate.metrics,message+" • geen kooporder"));
+                note(ProfitPolicy.btcStatus(btcTrend)+" • "+message+" • geen kooporder");
+                return;
+            }
+            if(observeOnly||!entries.getAsBoolean()){note("Koopstop • exitbewaking actief");return;}
             details.put(best.market,detail(candidate.metrics,"Order voorbereid"));
             Order order=new Order(UUID.randomUUID().toString(),best.market,true,qty,price,bestDistance,"Momentum",now,true);
             order.learningMomentum=bestMomentum;order.learningStrategy=candidate.strategy;
             submit(order,()->active.getAsBoolean()&&entries.getAsBoolean());return;
         }
-        note("Geen uitvoerbare kandidaat • zie Scanner");
+        note((btcTrend==null?"":ProfitPolicy.btcStatus(btcTrend)+" • ")+"Geen aankoop • zie Scanner");
     }
 }

@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
         page.addView(label("Open posities",20,WHITE,true));gap(page,8);positions=panel(page);
         gap(page,18);page.addView(label("Transactielog",20,WHITE,true));gap(page,8);activity=panel(page);
         gap(page,16);
-        TextView warning=label("Paper-versie 0.8  •  Live spot is een aparte experimentele pilot. De bot start niet automatisch opnieuw na een reboot of systeemstop.",12,MUTED,false);
+        TextView warning=label("Trading Pro 3.0 • v0.18  •  Live spot is een aparte experimentele pilot. De bot start niet automatisch opnieuw na een reboot of systeemstop.",12,MUTED,false);
         page.addView(warning);
         setContentView(scroll);
         if(Build.VERSION.SDK_INT>=30){

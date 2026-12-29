@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="nl.bitvavotradingpro.upgradetest">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <application android:allowBackup="false" android:label="Offline update test" />
+    <instrumentation android:name="nl.bitvavotradingpro.paper.UpgradeProbe"
+        android:targetPackage="nl.bitvavotradingpro.paper" />
+</manifest>

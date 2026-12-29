@@ -46,7 +46,7 @@ public final class LiveActivity extends Activity {
         TextView headerTitle=label("Trading Pro 3.0",23,WHITE);headerTitle.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         header.addView(headerTitle,new LinearLayout.LayoutParams(0,-2,1));
         header.addView(makeButton("Settings",v->liveSettings()),new LinearLayout.LayoutParams(dp(104),dp(44)));
-        page.addView(header);page.addView(label("LIVE SPOT • ECHT GELD",13,AMBER));
+        page.addView(header);page.addView(label("LIVE SPOT • ECHT GELD • v0.18",13,AMBER));
         LinearLayout dash=panel(page);
         status=label("Live niet gestart",17,AMBER);dash.addView(status);
         buyStatus=label("Nieuwe aankopen: uit",13,MUTED);dash.addView(buyStatus);
@@ -181,7 +181,7 @@ public final class LiveActivity extends Activity {
     }
     private void showLearning(){
         try{LiveCore.State s=LiveStore.load(this);TradeLearner.Stats stats=s==null?new TradeLearner.Stats():s.learner.overall();
-            String summary="Bevestigde volledig gesloten trades: "+stats.count+"\nWinnende trades: "+stats.wins+(stats.count>0?String.format(Locale.US," (%d%%)",Math.round(100d*stats.wins/stats.count)):"")+"\nProfit factor: "+(stats.losses>0?String.format(Locale.US,"%.2f",stats.gains/stats.losses):"—")+"\nNetto resultaat leerhistorie: "+euro.format(stats.pnl)
+            String summary=(stats.count==0?"":"Gemiddeld netto per gesloten positie "+euro.format(stats.pnl/stats.count)+"\n")+"Bevestigde volledig gesloten trades: "+stats.count+"\nWinnende trades: "+stats.wins+(stats.count>0?String.format(Locale.US," (%d%%)",Math.round(100d*stats.wins/stats.count)):"")+"\nProfit factor: "+(stats.losses>0?String.format(Locale.US,"%.2f",stats.gains/stats.losses):"—")+"\nNetto resultaat leerhistorie: "+euro.format(stats.pnl)
                 +(s==null?"":"\n"+s.review.summary())+"\nMinimum 20 per vergelijkbare groep voor rangorde. Twee recente verliezen op dezelfde coin verlengen de cooldown tot minimaal 30 minuten. Risicolimieten worden nooit automatisch verhoogd.\n\n"
                 +(LiveService.running?LiveService.shadowSummary+"\n"+LiveService.rotation:"Shadow paper: service uit")+"\n\nShadow paper is een hypothesevergelijking over 15 minuten (inclusief aangenomen kosten), geen handelsresultaat.";
             new AlertDialog.Builder(this).setTitle("AI analyse").setMessage(summary).setPositiveButton("Sluiten",null).show();
@@ -207,7 +207,7 @@ public final class LiveActivity extends Activity {
             LiveCore.State s=LiveStore.load(this);
             status.setText(LiveService.running?LiveService.notice:s==null?"Live niet ingesteld":"Service uit • geen koersbewaking"+("Live niet gestart".equals(LiveService.notice)?"":" • "+LiveService.notice));
             boolean live=LiveService.running, matching=s!=null&&s.account.equals(LiveService.accountFingerprint);
-            buyStatus.setText(live?(LiveService.entriesAllowed()?"Nieuwe aankopen: toegestaan":"Koopstop • "+LiveService.entryReason()):"Nieuwe aankopen: uit (service niet actief)");
+            buyStatus.setText(live?(LiveService.entriesAllowed()?"Kooptoestemming aan • filters blijven gelden":"Koopstop • "+LiveService.entryReason()):"Nieuwe aankopen: uit (service niet actief)");
             String lastFault=LiveService.lastFault();
             fault.setText(lastFault.isEmpty()?"":"Laatste fout "+clock(LiveService.lastFaultAt())+" • "+lastFault);
             fault.setVisibility(lastFault.isEmpty()?View.GONE:View.VISIBLE);
@@ -247,7 +247,7 @@ public final class LiveActivity extends Activity {
                 +"\nTotale allocatielimiet ("+DisplayFormat.number(BigDecimal.valueOf(liveSettings.totalPct))+"%): "+euro.format(capital.ceiling)
                 +"\nVrije allocatieruimte: "+euro.format(capital.headroom)
                 +"\nRuimte voor aankopen* (vóór order- en risicolimieten): "+(usable?euro.format(capital.spendable):"onbekend")
-                +"\n*Geen kooptoestemming; overige veiligheidscontroles blijven gelden."
+                +"\n*Beschikbare ruimte is geen koopsignaal."
                 +(s.pending==null?"":"\nOrder in afwikkeling: "+s.pending.market+(s.pending.buy?" · max. koopreservering (incl. buffer) "+euro.format(capital.pendingBuy):" · verkoop") )
                 
                 +"\nBotwaarde (laatste markering): "+euro.format(s.equity())+(s.blocked?"\nGEBLOKKEERD • controle nodig":""));
@@ -400,11 +400,11 @@ public final class LiveActivity extends Activity {
             boolean entries=s.pending==null&&!s.blocked&&!s.halted;
             AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(entries?"Echte spotorders toestaan?":"Ordercontrole starten?")
                 .setMessage("Live botbudget "+euro.format(s.budget)+", maximum per aankoop "+euro.format(s.maxOrder)+". De bot kan automatisch kopen en verkopen met echt geld. Bij storing kunnen stops uitvallen. Handel botmunten niet tegelijk handmatig. Geen hefboom. "+(entries?"":"Nieuwe kooporders blijven geblokkeerd. Bij een blokkade zijn ook exits mogelijk niet beschikbaar.")+
-                    (entries&&s.positions.isEmpty()?" Kies Alleen controle om zonder botposities of orders alleen saldo/marktdata te controleren. Hervatten vereist apart toestemming.":""))
+                    (entries&&s.positions.isEmpty()?" Kies Alleen controle om zonder botposities of orders alleen saldo/marktdata te controleren. Hervatten vereist apart toestemming.":entries?" Alleen exits blokkeert aankopen. Bestaande posities kunnen echt worden verkocht.":""))
                 .setNegativeButton("Annuleren",null).setPositiveButton(entries?"Start LIVE":"Controle starten",(d,w)->{
                     if(!LiveService.isBusy())startForegroundService(new Intent(this,LiveService.class).setAction(LiveService.START).putExtra("entries",entries));render();
                 });
-            if(entries&&s.positions.isEmpty())dialog.setNeutralButton("Alleen controle",(d,w)->{
+            if(entries)dialog.setNeutralButton(s.positions.isEmpty()?"Alleen controle":"Alleen exits",(d,w)->{
                 if(!LiveService.isBusy())startForegroundService(new Intent(this,LiveService.class).setAction(LiveService.START).putExtra("entries",false));render();
             });
             dialog.show();

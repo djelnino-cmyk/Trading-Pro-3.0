@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [v0.17-net-profit-candidate]
+    branches: [v0.18-btc-trial]
 permissions:
   contents: read
 jobs:
@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -52,3 +54,12 @@ jobs:
           name: trading-pro-unsigned
           path: ${{ runner.temp }}/trading-artifact/
           retention-days: 7
+      - name: Check out the exact v0.17 base for the emulator
+        uses: actions/checkout@v4
+        with:
+          ref: d1aecb0659011f64310c716c9a5d572de8495752
+          path: upgrade-base
+          persist-credentials: false
+      - name: Test an offline update on Android with a disposable signing key
+        timeout-minutes: 10
+        run: bash tooling/test-android-upgrade.sh

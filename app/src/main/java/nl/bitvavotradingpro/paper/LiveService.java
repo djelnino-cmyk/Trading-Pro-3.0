@@ -62,6 +62,8 @@ public final class LiveService extends Service {
                 for(CandleFeed.Candle c:CandleFeed.fetch(market,1))bars.add(new TrendAnalysis.Bar(c.time,c.open,c.high,c.low,c.close,c.volume));
                 return TrendAnalysis.analyze(bars,now);
             });
+            try{core.appVersion=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+            catch(android.content.pm.PackageManager.NameNotFoundException missing){core.appVersion="";}
             NotificationManager nm=getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"LIVE trading (echt geld)",NotificationManager.IMPORTANCE_LOW));
             boolean allow=!state.blocked&&!state.halted&&state.pending==null&&intent.getBooleanExtra("entries",false);
@@ -93,7 +95,7 @@ public final class LiveService extends Service {
         balanceSnapshot=core.balanceSnapshot;
         if(core.ruleCheckedAt>0){ruleSample=core.ruleSample;ruleCheckedAt=core.ruleCheckedAt;}
         freshMarkets=core.freshCount;warmingMarkets=core.warmingCount;signals=core.signalCount;
-        scanDetails=Collections.unmodifiableMap(new java.util.LinkedHashMap<>(core.scanDetails));shadowSummary=core.shadowSummary;rotation=core.rotation;
+        scanDetails=Collections.unmodifiableMap(new java.util.LinkedHashMap<>(core.scanDetails));shadowSummary=core.trial.summary()+"\n\n"+core.shadowSummary;rotation=core.rotation;
     }
     private void tick(){
         if(!sessionActive||!running||!inTick.compareAndSet(false,true))return;
