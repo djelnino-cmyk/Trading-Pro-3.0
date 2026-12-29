@@ -40,6 +40,14 @@ final class LiveStore {
             JSONObject a=learned.getJSONObject(i);
             s.learner.add(new TradeLearner.Outcome(a.getLong("closed"),a.getString("market"),a.getString("strategy"),a.getString("reason"),false,1,a.getDouble("momentum"),a.getDouble("cost"),a.getDouble("pnl")));
         }
+        JSONArray reviews=j.optJSONArray("postTradeReview");
+        if(reviews!=null)for(int i=0;i<reviews.length();i++){
+            JSONObject a=reviews.getJSONObject(i);String market=a.getString("market");long closed=a.getLong("closed");double exit=a.getDouble("exit");
+            if(!market.matches("[A-Z0-9]+-EUR")||closed<=0||!Double.isFinite(exit)||exit<=0)throw new JSONException("Invalid review");
+            s.review.add(market,closed,exit);PostTradeReview.Entry e=s.review.entries.get(s.review.entries.size()-1);
+            JSONArray r=a.getJSONArray("returns"),done=a.getJSONArray("done");
+            for(int k=0;k<3;k++){e.done[k]=done.getBoolean(k);if(!r.isNull(k))e.returns[k]=r.getDouble(k);}
+        }
         JSONObject cd=j.getJSONObject("cooldowns");java.util.Iterator<String> keys=cd.keys();while(keys.hasNext()){String k=keys.next();s.cooldowns.put(k,cd.getLong(k));}
         JSONArray events=j.getJSONArray("events");for(int i=0;i<events.length();i++)s.events.add(events.getString(i));
         return s;
@@ -59,6 +67,9 @@ final class LiveStore {
         JSONArray learned=new JSONArray();
         for(TradeLearner.Outcome o:s.learner.outcomes)learned.put(new JSONObject().put("closed",o.closed).put("market",o.market).put("strategy",o.strategy).put("reason",o.reason).put("momentum",o.momentum).put("cost",o.cost).put("pnl",o.pnl));
         j.put("liveLearning",learned);
+        JSONArray reviews=new JSONArray();
+        for(PostTradeReview.Entry e:s.review.entries){JSONArray r=new JSONArray(),done=new JSONArray();for(int k=0;k<3;k++){r.put(Double.isFinite(e.returns[k])?e.returns[k]:JSONObject.NULL);done.put(e.done[k]);}reviews.put(new JSONObject().put("market",e.market).put("closed",e.closed).put("exit",e.exit).put("returns",r).put("done",done));}
+        j.put("postTradeReview",reviews);
         if(!prefs(c).edit().putString("state",j.toString()).commit())throw new IllegalStateException("Live journal save failed");
     }
 }

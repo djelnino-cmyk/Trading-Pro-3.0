@@ -140,7 +140,7 @@ public final class LiveActivity extends Activity {
             LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(18),dp(6),dp(18),dp(10));
             ScrollView sc=new ScrollView(this);sc.addView(content);
             content.addView(label(editable?"Instellingen gelden bij de volgende expliciete live-start.":"Alleen lezen • stop de service alleen wanneer je de posities veilig zelf kunt bewaken.",13,AMBER));
-            String[] names={"Max. gelijktijdige posities (1–15)","Gepland risico per trade % (0,1–1)","Dagverliesgrens % (0,5–5)","Max. eigen kapitaal % (1–100)","Max. per coin % (1–25)","Momentumdrempel % (0,2–3)","Min. 24-uursvolume EUR (100.000+)","Max. spread % (0,05–0,5)","Cooldown na exit in minuten (1–60)"};
+            String[] names={"Max. gelijktijdige posities (1–15)","Gepland risico per trade % (0,1–1)","Dagverliesgrens % (0,5–5)","Max. eigen kapitaal % (1–100)","Max. per coin % (1–40)","Momentumdrempel % (0,2–3)","Min. 24-uursvolume EUR (100.000+)","Max. spread % (0,05–0,5)","Cooldown na exit in minuten (1–60)"};
             double[] values={original.maxPositions,original.riskPct,original.dayLossPct,original.totalPct,original.coinPct,original.momentumPct,original.minimumVolume,original.spreadPct,original.cooldownMinutes};
             EditText[] fields=new EditText[names.length];
             for(int i=0;i<names.length;i++){fields[i]=field(content,names[i],false,true);fields[i].setText(BigDecimal.valueOf(values[i]).stripTrailingZeros().toPlainString());fields[i].setEnabled(editable);}
@@ -157,7 +157,7 @@ public final class LiveActivity extends Activity {
                         catch(Exception ex){Toast.makeText(this,"Instellingen niet opgeslagen",Toast.LENGTH_LONG).show();}
                         finally{LiveService.endBudgetEdit();}
                     };
-                    if(chosen.totalPct>80&&chosen.totalPct>original.totalPct)new AlertDialog.Builder(this).setTitle("Cashreserve verlagen?").setMessage("Meer kapitaal blootgesteld aan koersrisico. Er wordt niet automatisch gehandeld.").setNegativeButton("Annuleren",null).setPositiveButton("Bevestigen",(d,w)->save.run()).show();
+                    if((chosen.totalPct>80&&chosen.totalPct>original.totalPct)||(chosen.coinPct>25&&chosen.coinPct>original.coinPct))new AlertDialog.Builder(this).setTitle("Meer blootstelling toestaan?").setMessage("Meer kapitaal of concentratie per coin toegestaan. De order-, risico- en dagverliesgrenzen blijven gelden. Er wordt niet automatisch gehandeld.").setNegativeButton("Annuleren",null).setPositiveButton("Bevestigen",(d,w)->save.run()).show();
                     else save.run();
                 }catch(Exception e){Toast.makeText(this,"Controleer de toegestane grenzen",Toast.LENGTH_LONG).show();}
             });
@@ -166,7 +166,7 @@ public final class LiveActivity extends Activity {
     private void showScanner(){
         Map<String,String> data=LiveService.running?LiveService.scanDetails:Collections.emptyMap();
         LinearLayout content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(12),dp(8),dp(12),dp(8));
-        content.addView(label("5/15/60 min vanaf live-start • 24u-omzet Δ5m is een volume-indicatie, geen werkelijk 5m-volume.",12,MUTED));
+        content.addView(label("5/15/60 min lokale observaties; bij een kandidaat ook gesloten 5m-candles met 1u/4u trend, RSI en patrooncontrole.",12,MUTED));
         EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Zoek coin (bijv. ICNT)");content.addView(search);
         ScrollView sc=new ScrollView(this);LinearLayout rows=new LinearLayout(this);rows.setOrientation(1);sc.addView(rows);content.addView(sc,new LinearLayout.LayoutParams(-1,dp(360)));
         Runnable display=()->{rows.removeAllViews();String query=search.getText().toString().trim().toUpperCase(Locale.ROOT);
@@ -181,8 +181,8 @@ public final class LiveActivity extends Activity {
     }
     private void showLearning(){
         try{LiveCore.State s=LiveStore.load(this);TradeLearner.Stats stats=s==null?new TradeLearner.Stats():s.learner.overall();
-            String summary="Bevestigde volledig gesloten trades: "+stats.count+"\nWinnende trades: "+stats.wins+"\nNetto resultaat leerhistorie: "+euro.format(stats.pnl)
-                +"\nMinimum 20 per vergelijkbare groep. Recentere resultaten wegen zwaarder. Alleen rangorde; nooit risicolimieten verhogen.\n\n"
+            String summary="Bevestigde volledig gesloten trades: "+stats.count+"\nWinnende trades: "+stats.wins+(stats.count>0?String.format(Locale.US," (%d%%)",Math.round(100d*stats.wins/stats.count)):"")+"\nProfit factor: "+(stats.losses>0?String.format(Locale.US,"%.2f",stats.gains/stats.losses):"—")+"\nNetto resultaat leerhistorie: "+euro.format(stats.pnl)
+                +(s==null?"":"\n"+s.review.summary())+"\nMinimum 20 per vergelijkbare groep voor rangorde. Twee recente verliezen op dezelfde coin verlengen de cooldown tot minimaal 30 minuten. Risicolimieten worden nooit automatisch verhoogd.\n\n"
                 +(LiveService.running?LiveService.shadowSummary+"\n"+LiveService.rotation:"Shadow paper: service uit")+"\n\nShadow paper is een hypothesevergelijking over 15 minuten (inclusief aangenomen kosten), geen handelsresultaat.";
             new AlertDialog.Builder(this).setTitle("AI analyse").setMessage(summary).setPositiveButton("Sluiten",null).show();
         }catch(Exception e){Toast.makeText(this,"Leerhistorie niet beschikbaar",Toast.LENGTH_LONG).show();}

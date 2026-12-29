@@ -210,3 +210,18 @@ PASS hard exit retains priority after trim and while paused
 PASS partial plus final net outcome learned exactly once
 PASS matched shadow comparison after costs
 ALL 21 ADAPTIVE CHECKS PASSED
+PASS multi-timeframe closed candles confirm bullish trend
+PASS bearish trend rejected
+PASS missing candle refuses entry
+PASS open candle excluded
+PASS stale candles cannot authorize
+PASS anti-FOMO rejects price spike
+PASS live candidate without candle confirmation never submits
+PASS invalid strongest rule and bounded second candle fetch do not bypass confirmation
+PASS confirmed bullish candidate reaches existing mock order guard
+PASS post-sale actual quote observed
+PASS missing post-sale quote not invented
+PASS new manual per-coin cap keeps default unchanged
+PASS hard live risk cap unchanged
+PASS repeated confirmed losses tracked
+ALL 14 TREND CHECKS PASSED

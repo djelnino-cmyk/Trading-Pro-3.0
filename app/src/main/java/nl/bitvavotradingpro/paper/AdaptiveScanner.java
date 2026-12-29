@@ -62,22 +62,22 @@ final class AdaptiveScanner {
         Candidate(Engine.Quote q,Metrics m,double momentum,double distance,double score,String strategy){quote=q;metrics=m;this.momentum=momentum;this.distance=distance;this.score=score;this.strategy=strategy;}
     }
     static final class Shadow {
-        private Candidate baseline,adaptive;private long opened;
-        int completed;double baseSum,adaptiveSum;
+        private Candidate baseline,adaptive;private Engine.Quote btc;private long opened;
+        int completed,btcCount;double baseSum,adaptiveSum,btcSum;
         // Observation only: one matched 15m pair at a time; no actual or paper account orders.
         void sample(Map<String,Engine.Quote> fresh,List<Candidate> ranked,long now){
             if(baseline!=null&&now-opened>=15*MIN){
                 Engine.Quote a=fresh.get(baseline.quote.market),b=fresh.get(adaptive.quote.market);
                 if(now-opened<=16*MIN&&a!=null&&b!=null){
-                    baseSum+=net(baseline.quote,a);adaptiveSum+=net(adaptive.quote,b);completed++;
+                    baseSum+=net(baseline.quote,a);adaptiveSum+=net(adaptive.quote,b);completed++;Engine.Quote end=fresh.get("BTC-EUR");if(btc!=null&&end!=null){btcSum+=net(btc,end);btcCount++;}
                 }
-                baseline=adaptive=null;
+                baseline=adaptive=null;btc=null;
             }
             if(baseline==null&&!ranked.isEmpty()){
-                baseline=Collections.max(ranked,Comparator.comparingDouble(c->c.momentum));adaptive=ranked.get(0);opened=now;
+                baseline=Collections.max(ranked,Comparator.comparingDouble(c->c.momentum));adaptive=ranked.get(0);btc=fresh.get("BTC-EUR");opened=now;
             }
         }
         private double net(Engine.Quote entry,Engine.Quote end){return (end.bid*(1-Engine.SLIP)*(1-Engine.FEE))/(entry.ask*(1+Engine.SLIP)*(1+Engine.FEE))-1;}
-        String summary(){return completed==0?"Vergelijking: wacht op 15 min observaties":"Shadow paper • "+completed+" paren • momentum "+percent(baseSum/completed)+" · adaptief "+percent(adaptiveSum/completed)+" gemiddeld";}
+        String summary(){return completed==0?"Vergelijking: wacht op 15 min observaties":"Shadow paper • "+completed+" paren • momentum "+percent(baseSum/completed)+" · adaptief "+percent(adaptiveSum/completed)+" gemiddeld"+(btcCount==0?"":" · BTC "+percent(btcSum/btcCount)+" ("+btcCount+" paren)");}
     }
 }

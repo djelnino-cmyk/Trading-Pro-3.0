@@ -57,7 +57,11 @@ public final class LiveService extends Service {
             restoreFault(this);state=LiveStore.load(this);LiveVault.Credentials v=LiveVault.load(this);
             if(state==null||v==null||!state.account.equals(v.fingerprint()))throw new IllegalStateException("Missing live setup");
             LiveApi api=new LiveApi(v.key,v.secret,v.operator);
-            core=new LiveCore(state,api,s->LiveStore.save(this,s),Store.loadLiveDraft(this));
+            core=new LiveCore(state,api,s->LiveStore.save(this,s),Store.loadLiveDraft(this),(market,now)->{
+                java.util.List<TrendAnalysis.Bar> bars=new java.util.ArrayList<>();
+                for(CandleFeed.Candle c:CandleFeed.fetch(market,1))bars.add(new TrendAnalysis.Bar(c.time,c.open,c.high,c.low,c.close,c.volume));
+                return TrendAnalysis.analyze(bars,now);
+            });
             NotificationManager nm=getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"LIVE trading (echt geld)",NotificationManager.IMPORTANCE_LOW));
             boolean allow=!state.blocked&&!state.halted&&state.pending==null&&intent.getBooleanExtra("entries",false);
@@ -152,6 +156,7 @@ public final class LiveService extends Service {
             update(rearmed&&gate.allowed()?"Veiligheidscontrole geslaagd • volgende scan mag kopen":state.status+(!gate.allowed()?" • koopstop":""));
         }catch(Exception e){
             if(sessionActive){
+                if(e instanceof MarketFeed.Throttled)publicBackoff=System.currentTimeMillis()+15*60_000L;
                 if(LiveFailure.throttled(e))privateBackoff=System.currentTimeMillis()+2*60_000L;
                 String where="Handelscontrole".equals(phase)&&core!=null?core.stage:phase;
                 recordFault(where+" • "+LiveFailure.describe(e));publishDiagnostics();

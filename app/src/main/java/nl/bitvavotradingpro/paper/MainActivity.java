@@ -245,7 +245,7 @@ public final class MainActivity extends Activity {
             fields.addView(label(live?"LIVE SPOT — dit profiel geldt bij de volgende live start. Echt geld; geen hefboom.":"PAPER — instellingen gelden bij de volgende botstart. Stops kunnen worden overschreden.",13,AMBER,true));
             TextView current=label("Profiel: "+original.profile,16,WHITE,true);fields.addView(current);
             Button presets=button("Kies handelsprofiel",LINE,WHITE);fields.addView(presets);gap(fields,8);
-            String[] labels={"Max. gelijktijdige posities (1–15)","Gepland risico per trade % (0,1–1)","Dagverliesgrens % (0,5–5)",live?"Max. eigen kapitaal % (1–100)":"Max. eigen kapitaal % (1–80)",live?"Max. per coin % (1–25, dynamisch)":"Max. per positie % (1–10)","Momentumdrempel % (0,2–3)","Min. 24-uursvolume EUR (100.000+)","Max. spread % (0,05–0,5)","Cooldown na exit in minuten (1–60)"};
+            String[] labels={"Max. gelijktijdige posities (1–15)","Gepland risico per trade % (0,1–1)","Dagverliesgrens % (0,5–5)",live?"Max. eigen kapitaal % (1–100)":"Max. eigen kapitaal % (1–80)",live?"Max. per coin % (1–40, dynamisch)":"Max. per positie % (1–10)","Momentumdrempel % (0,2–3)","Min. 24-uursvolume EUR (100.000+)","Max. spread % (0,05–0,5)","Cooldown na exit in minuten (1–60)"};
             EditText[] entries=new EditText[labels.length];
             for(int i=0;i<entries.length;i++){
                 fields.addView(label(labels[i],13,MUTED,true));
@@ -273,7 +273,7 @@ public final class MainActivity extends Activity {
                     boolean saved;
                     if(live){
                         if(LiveService.isBusy()){Toast.makeText(this,"Live service is actief",Toast.LENGTH_LONG).show();return;}
-                        if(chosen.totalPct>80&&chosen.totalPct>original.totalPct){
+                        if((chosen.totalPct>80&&chosen.totalPct>original.totalPct)||(chosen.coinPct>25&&chosen.coinPct>original.coinPct)){
                             final TradingSettings confirmed=chosen;
                             new AlertDialog.Builder(this).setTitle("Meer livekapitaal investeren?")
                                 .setMessage("Je verlaagt de cashreserve. Dit verhoogt het verliesrisico. Er worden geen orders geplaatst door deze instelling op te slaan. Het nieuwe percentage geldt bij een volgende expliciete live-start.")

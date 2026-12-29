@@ -185,3 +185,10 @@ Opslagtest gebruikt org.json:json:20240303, productie Store.java, tests/stubs/an
 
 ## Volgende fase
 Read-only koppeling met saldo: aparte Bitvavo API-sleutel met minimale rechten, Android Keystore-versleuteling, IP-whitelist, foutafhandeling. Live handelen is een aparte bouwfase na testen en expliciete toestemming. Nooit opnamerechten; nooit sleutels delen in chat.
+
+## 0.15 Adaptive Trend (test branch)
+- Live production entries require contiguous, completed public 5m OHLCV bars: 5m/15m/1h/4h returns, EMA, MACD, RSI, ATR, approximate Fibonacci retracement, bull/bear flag, head-and-shoulders and Wyckoff spring/upthrust heuristics. The heuristics are not validated trading predictions. No order on missing, stale, bearish, or overheated history. At most one new candle request every 30 seconds; existing exit workflow precedes this.
+- Live position exits protect existing stops and extend bounded profit targets on continuing strength; no stop is loosened. The existing one-time trim and day loss controls remain.
+- Post-trade observations: actual final fill and subsequent fresh bid quotes at 15/30/60 minutes; no gaps filled. Two recent confirmed same-coin losses extend cooldown to at least 30 minutes. Observations remain diagnostic, not self-modifying strategies. Shadow comparison includes sampled BTC reference, not a full market benchmark.
+- Live coin cap opt-in up to 40%; default remains 25%, planned risk remains 1% maximum, day loss 5% maximum, total 100% maximum. Existing account, keys, journal and settings identities unchanged. No new settings activated automatically.
+- Costs: existing fee/price risk buffers remain; candidate filter compares target to conservative cost estimate, not account-specific fee tier. No live orders were used in tests. Historical strategy profitability and Android-device behavior remain unverified.

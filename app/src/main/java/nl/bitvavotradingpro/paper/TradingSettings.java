@@ -14,7 +14,7 @@ public final class TradingSettings {
             double momentumPct,double minimumVolume,double spreadPct,int cooldownMinutes,boolean live){
         boolean known=false;for(String p:PROFILES)if(p.equals(profile))known=true;
         if(!known||maxPositions<1||maxPositions>15||!range(riskPct,.1,1)||!range(dayLossPct,.5,5)
-            ||!range(totalPct,1,live?100:80)||!range(coinPct,1,live?25:10)||coinPct>totalPct||!range(momentumPct,.2,3)
+            ||!range(totalPct,1,live?100:80)||!range(coinPct,1,live?40:10)||coinPct>totalPct||!range(momentumPct,.2,3)
             ||!range(minimumVolume,100000,1000000000)||!range(spreadPct,.05,.5)||cooldownMinutes<1||cooldownMinutes>60)
             throw new IllegalArgumentException("Controleer de toegestane grenzen");
         this.profile=profile;this.maxPositions=maxPositions;this.riskPct=riskPct;this.dayLossPct=dayLossPct;

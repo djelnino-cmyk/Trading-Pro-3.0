@@ -90,6 +90,7 @@ final class LiveCore {
         String day="",status="Live gepauzeerd";boolean halted=false,blocked=false;
         long lastUpdate;
         final TradeLearner learner=new TradeLearner();
+        final PostTradeReview review=new PostTradeReview();
         Order pending;final Map<String,Position> positions=new LinkedHashMap<>();
         final Map<String,Long> cooldowns=new HashMap<>();
         final List<String> events=new ArrayList<>();
@@ -105,7 +106,7 @@ final class LiveCore {
             if(newCash.signum()<0||newDayStart.signum()<=0||availableEUR==null||availableEUR.compareTo(cash.max(newCash))<0)throw new IllegalArgumentException("Insufficient available EUR or invalid allocation");
             State next=new State(account,newBudget,newMaximum);
             next.cash=newCash;next.dayStart=newDayStart;next.realized=realized;next.day=day;next.halted=halted;next.blocked=blocked;next.lastUpdate=lastUpdate;
-            next.cooldowns.putAll(cooldowns);next.events.addAll(events);next.learner.outcomes.addAll(learner.outcomes);
+            next.cooldowns.putAll(cooldowns);next.events.addAll(events);next.learner.outcomes.addAll(learner.outcomes);next.review.entries.addAll(review.entries);
             next.status="Budget gewijzigd • service uit";
             next.event("BUDGETWIJZIGING (geen trade) • "+budget.toPlainString()+" → "+newBudget.toPlainString()+" EUR • max. order "+newMaximum.toPlainString()+" EUR");
             return next;
@@ -117,6 +118,11 @@ final class LiveCore {
     private final State state;private final Broker broker;private final Journal journal;private final TradingSettings settings;
     private final Map<String,Deque<Engine.Quote>> history=new HashMap<>();
     private boolean failed=false;
+    interface TrendSource { TrendAnalysis.Signal fetch(String market,long now)throws Exception; }
+    private final TrendSource trendSource;
+    private static final class CachedTrend {final TrendAnalysis.Signal signal;final long at;CachedTrend(TrendAnalysis.Signal signal,long at){this.signal=signal;this.at=at;}}
+    private final Map<String,CachedTrend> trends=new HashMap<>();
+    private long nextTrendRead;
     private final AdaptiveScanner scanner=new AdaptiveScanner();
     private final AdaptiveScanner.Shadow shadow=new AdaptiveScanner.Shadow();
     Map<String,String> scanDetails=Collections.emptyMap();
@@ -139,7 +145,8 @@ final class LiveCore {
         Map<String,Balance> bs=broker.balances();
         balanceSnapshot=new BalanceSnapshot(bal(bs,"EUR"),System.currentTimeMillis());return bs;
     }
-    LiveCore(State state,Broker broker,Journal journal,TradingSettings settings){this.state=state;this.broker=broker;this.journal=journal;this.settings=settings;}
+    LiveCore(State state,Broker broker,Journal journal,TradingSettings settings){this(state,broker,journal,settings,null);}
+    LiveCore(State state,Broker broker,Journal journal,TradingSettings settings,TrendSource trendSource){this.state=state;this.broker=broker;this.journal=journal;this.settings=settings;this.trendSource=trendSource;}
     /** Read-only market-rule probe, used before arming on an empty bot portfolio. */
     String probeRule(Collection<Engine.Quote> quotes,long now)throws Exception{
         stage="Marktregels controle";
@@ -218,7 +225,11 @@ final class LiveCore {
                     // Only confirmed, fully closed bot-owned positions; partial exits are aggregated.
                     state.learner.add(new TradeLearner.Outcome(now,p.market,p.learningStrategy,o.reason,false,1,p.learningMomentum,p.learningCost.doubleValue(),p.learningPnl.doubleValue()));
                 }
-                state.positions.remove(o.market);state.cooldowns.put(o.market,now+settings.cooldownMillis());
+                state.positions.remove(o.market);
+                long cd=settings.cooldownMillis();
+                if(trendSource!=null&&state.learner.recentLosses(o.market,now)>=2)cd=Math.max(cd,30*60_000L);
+                state.cooldowns.put(o.market,now+cd);
+                state.review.add(o.market,now,x.quote.divide(x.qty,MC).doubleValue());
             }
             else {
                 if(TRIM.equals(o.reason)){p.trimmed=true;}else{p.exit=o.reason;}
@@ -279,7 +290,7 @@ final class LiveCore {
         if(state.blocked){readBalances();note("Live geblokkeerd • controle en handmatige afstemming nodig");return;}
         if(!active.getAsBoolean())return;
         Map<String,Engine.Quote> fresh=new HashMap<>();for(Engine.Quote q:quotes)if(q.valid(now)&&q.market.matches("[A-Z0-9]+-EUR"))fresh.put(q.market,q);
-        freshCount=fresh.size();scanner.update(fresh.values());
+        freshCount=fresh.size();scanner.update(fresh.values());state.review.update(fresh,now);trends.entrySet().removeIf(x->now-x.getValue().at>10*60_000L);
         Map<String,Balance> balances=readBalances();boolean all=true;
         if(fresh.isEmpty()){note("Geen verse markten • geen orders");return;}
         Balance eur=bal(balances,"EUR");
@@ -308,7 +319,10 @@ final class LiveCore {
         for(Position p:state.positions.values()){
             Engine.Quote q=fresh.get(p.market);if(q==null)continue;
             if(p.exit.isEmpty()&&p.trailDistance>0){
-                dynamicExit(p,strongMomentum(history.get(p.market),q,settings));
+                AdaptiveScanner.Metrics movement=scanner.metrics(q);
+                boolean sustained=strongMomentum(history.get(p.market),q,settings);
+                if(trendSource!=null)sustained=(sustained||Double.isFinite(movement.m15)&&movement.m15>0&&movement.m5>0)&&(!Double.isFinite(movement.m60)||movement.m60>=0);
+                dynamicExit(p,sustained);
             }else if(p.exit.isEmpty()){
                 if(p.last.compareTo(p.stop)<=0)p.exit="Stop-loss";
                 else if(p.last.compareTo(p.target)>=0)p.exit="Take profit";
@@ -401,6 +415,19 @@ final class LiveCore {
             BigDecimal allowed=capital.allowed(state,settings,best,bestMomentum,bestDistance);
             if(allowed.signum()<=0||allowed.compareTo(d(best.minOrder).multiply(BigDecimal.ONE.add(FEE_BUFFER)))<0){
                 details.put(best.market,detail(candidate.metrics,"Cash/allocatie onder minimum"));continue;
+            }
+            if(trendSource!=null){
+                CachedTrend cached=trends.get(best.market);
+                if(cached==null||now-cached.at>=5*60_000L){
+                    if(now<nextTrendRead){details.put(best.market,detail(candidate.metrics,"Wacht op candlecontrole"));continue;}
+                    nextTrendRead=now+30_000L;stage="Trendcontrole aankoop";
+                    TrendAnalysis.Signal signal=trendSource.fetch(best.market,now);cached=new CachedTrend(signal,now);trends.put(best.market,cached);
+                }
+                details.put(best.market,detail(candidate.metrics,cached.signal.summary()));
+                if(!cached.signal.ready||!cached.signal.bullish)continue;
+                if(bestMomentum>Math.max(.025,3*cached.signal.atr)){details.put(best.market,detail(candidate.metrics,"Anti-FOMO: actuele koerssprong"));continue;}
+                double roundTrip=.005+best.spread()+.002; // conservative estimate, not account fee tier
+                if(Math.max(.05,2.5*bestDistance)<=2*roundTrip){details.put(best.market,detail(candidate.metrics,"Verwacht doel onvoldoende boven kosten"));continue;}
             }
             stage="Marktregels aankoop";queries++;Rule r=checkedRule(best.market);
             if(r==null){details.put(best.market,detail(candidate.metrics,"Markt niet verhandelbaar"));continue;}

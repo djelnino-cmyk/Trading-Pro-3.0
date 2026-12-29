@@ -31,8 +31,8 @@ public final class TradeLearner {
     static int band(double m){return m<.01?0:m<.02?1:2;}
     public static final class Stats {
         public int count,wins;
-        public double pnl, clipped;
-        void add(Outcome x){count++;if(x.pnl>0)wins++;pnl+=x.pnl;clipped+=Math.max(-.15,Math.min(.15,x.pnl/x.cost));}
+        public double pnl, clipped,gains,losses;
+        void add(Outcome x){count++;if(x.pnl>0){wins++;gains+=x.pnl;}else losses-=x.pnl;pnl+=x.pnl;clipped+=Math.max(-.15,Math.min(.15,x.pnl/x.cost));}
         // Prior of 20 neutral trades reduces influence of small samples. No risk escalation.
         double shrunk(){return count<MIN_GROUP?0:clipped/(count+20d);}
         public boolean ready(){return count>=MIN_GROUP;}
@@ -62,6 +62,12 @@ public final class TradeLearner {
         double score=1;
         for(int i=0;i<3;i++)if(count[i]>=MIN_GROUP)score+=1.5*sum[i]/(weight[i]+20);
         return Math.max(.80,Math.min(1.20,score));
+    }
+    /** Recent confirmed losses can only extend cooldown, never increase sizing. */
+    int recentLosses(String market,long now){
+        int losses=0;
+        for(int i=outcomes.size()-1;i>=0;i--){Outcome x=outcomes.get(i);if(x.closed>now||now-x.closed>24*3600000L||!market.equals(x.market)||x.shortSide||x.leverage!=1)continue;if(x.pnl>=0)break;if(++losses>=2)break;}
+        return losses;
     }
     public double multiplier(String market,double momentum,boolean shortSide,int leverage,String strategy){
         if(!adaptive)return 1;
